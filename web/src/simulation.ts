@@ -3,7 +3,7 @@ export const STEP = 1 / 60;
 export type Point = { x: number; y: number };
 export type Rect = Point & { length: number; width: number; heading: number; id?: string };
 export type Vehicle = Point & { heading: number; speed: number; steering: number; gear: 'D' | 'R' };
-export type Input = { drive: boolean; brake: boolean; left: boolean; right: boolean; center: boolean };
+export type Input = { drive: boolean; brake: boolean; left: boolean; right: boolean; center: boolean; steeringTarget?: number };
 export const emptyInput = (): Input => ({ drive: false, brake: false, left: false, right: false, center: false });
 export type Boundary = Rect & { id: string; entry?: boolean };
 export type Obstacle = Rect & { id: string; kind: 'car' | 'curb' | 'wall'; color?: string; height?: number };
@@ -50,6 +50,7 @@ export function integrate(v: Vehicle, input: Input, dt: number): Vehicle {
   const steeringRate=Math.PI/3;
   if(input.center) next.steering=approach(v.steering,0,steeringRate*dt);
   else if(input.left!==input.right) next.steering=Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,v.steering+(input.left?1:-1)*steeringRate*dt));
+  else if(!input.left&&!input.right&&typeof input.steeringTarget==='number'&&Number.isFinite(input.steeringTarget)) next.steering=approach(v.steering,Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,input.steeringTarget)),steeringRate*dt);
   const target=input.drive && !input.brake ? (v.gear==='D'?1:-1)*CAR.maxSpeed : 0;
   next.speed=approach(v.speed,target,(input.brake?3:input.drive?0.6:2)*dt);
   const speed=(v.speed+next.speed)/2;
@@ -91,7 +92,7 @@ export class Simulation {
   }
   get feedback(): { kind: 'neutral'|'warning'|'danger'|'success'; title: string; detail: string } {
     if(this.phase==='completed') return {kind:'success',title:'停得漂亮，练习完成',detail:'每一把练习，都在积累你的车感'};
-    if(this.collisionVisible) return {kind:'danger',title:'碰到障碍了，先停一下',detail:'松开行驶键，调整方向或换挡后再试'};
+    if(this.collisionVisible) return {kind:'danger',title:'碰到障碍了，先停一下',detail:'松开行驶踏板，调整方向或换挡后再试'};
     if(this.lines.size) return {kind:'danger',title:'车身越线，请调整位置',detail:'入口可以通行，侧边与后边需要留出余量'};
     if(this.inside) {
       if(this.angleError>5*Math.PI/180) return {kind:'warning',title:'已经入位，再把车身摆正',detail:'让车身与车位边线平行，车头朝向指定方向'};
@@ -99,7 +100,7 @@ export class Simulation {
       return {kind:'success',title:'保持停稳，即将完成',detail:'车辆已入位，方向也已摆正'};
     }
     if(this.nearest.distance<=0.5) return {kind:'warning',title:'注意距离，慢一点调整',detail:'车身已接近障碍，留意车头和车尾的摆动'};
-    return {kind:'neutral',title:this.scenario.id==='parallel-right'?'倒入右侧车位，把车身摆正':'车尾先进库，车头朝向库口',detail:'按住 W 行驶 · A / D 转向 · C 回正 · 空格刹车'};
+    return {kind:'neutral',title:this.scenario.id==='parallel-right'?'倒入右侧车位，把车身摆正':'车尾先进库，车头朝向库口',detail:'用下方方向盘转向，按住行驶踏板移动'};
   }
   step(input: Input, dt=STEP) {
     if(this.phase!=='ready'&&this.phase!=='running') return;

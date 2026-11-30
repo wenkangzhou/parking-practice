@@ -15,3 +15,180 @@
  .workspace[data-screen="practice"]{height:calc(100dvh - 72px);min-height:600px;padding:12px;gap:0;grid-template-rows:minmax(0,1fr)}.workspace[data-screen="practice"] .scene-column{min-height:0}.workspace[data-screen="practice"] .stage{min-height:260px}.workspace[data-screen="practice"] .scene-toolbar{padding:0 10px}.scene-actions{gap:3px}.scene-actions .icon-button{width:27px}.toolbar-separator{display:none}.workspace[data-screen="practice"] .view-switch button{padding:5px}.workspace[data-screen="practice"] .view-switch .icon{display:none}.feedback{left:10px;right:146px;top:12px;padding:10px;gap:7px}.feedback .feedback-icon{display:none}.feedback strong{font-size:12px}.feedback #feedback-detail{font-size:10px;line-height:1.7}.telemetry{top:12px;right:10px;width:125px;padding:10px}.speed{padding-bottom:8px;gap:3px}.speed>strong{font-size:27px}.speed>span{font-size:8px}.speed>b{font-size:17px;padding:4px 7px}.stat-line{font-size:10px;padding:8px 0}.stat-line strong{font-size:11px}.session-stats{left:10px;bottom:37px;padding:8px 10px;font-size:10px;gap:15px}.session-stats b{margin-left:4px}.workspace[data-screen="practice"] .scene-legend{bottom:12px;right:13px;font-size:9px}
  .control-deck{grid-template-columns:120px minmax(0,1fr);gap:13px;padding:13px 12px 16px}.gear-buttons{gap:6px;margin-top:7px}.gear-buttons button{width:53px;padding:5px;font-size:21px}.gear-buttons small{font-size:9px;margin-top:3px}.control-label{font-size:11px}.steering-control{border-right:0;padding:0 0 0 9px;gap:9px}.wheel-display{min-width:67px}.wheel-indicator .icon{width:34px;height:34px}.wheel-display .control-label{font-size:10px;margin-top:4px}.steer-buttons button{min-width:31px;height:49px;gap:5px;padding:5px}.steer-buttons .center-button{min-width:37px;font-size:11px}.pedal-control{grid-column:1/-1;gap:9px}.pedal-control button{height:44px;flex-direction:row;gap:9px;font-size:13px}.pedal-control .icon{width:18px;height:18px}.pedal-control kbd{margin-left:5px;font-size:10px}.overlay-card{width:calc(100% - 30px);max-width:355px;padding:23px}.overlay-card h2{font-size:23px}.stage-toast{font-size:11px;padding:10px 12px;max-width:calc(100% - 20px);white-space:normal;bottom:80px}dialog{padding:23px}.help-grid{gap:12px 14px}.help-grid>div{font-size:12px;gap:8px}.help-grid kbd{min-width:61px;font-size:10px}
 }
+
+/* Tactile controls stay outside the scene so they never cover the car. */
+.control-deck {
+  flex-shrink: 0;
+  grid-template-columns: 138px minmax(300px, 1fr) 268px;
+  gap: 12px 22px;
+  padding: 15px 22px 21px;
+  background: linear-gradient(180deg, #28332b, #1b251f);
+  border-top: 1px solid #65735a;
+  box-shadow: inset 0 2px 0 #8e9d6e1c;
+}
+.deck-heading {grid-column: 1 / -1; display:flex; align-items:center; justify-content:space-between; gap:14px;}
+.deck-heading strong {display:flex; align-items:center; gap:8px; font-size:14px; font-weight:500; color:#e0e9d4;}
+.deck-heading strong .icon {width:18px; height:18px; color:var(--lime);}
+.deck-heading > span {font-size:12px; color:#a1b090;}
+.control-deck .control-label {font-size:13px; color:#bac8aa;}
+.control-deck button { -webkit-tap-highlight-color:transparent; }
+.control-deck button:focus-visible, .steering-wheel:focus-visible {outline:2px solid #e4f4b2; outline-offset:4px;}
+.control-deck .gear-control {align-self:center;}
+.control-deck .gear-buttons {display:flex; gap:10px; margin-top:10px;}
+.control-deck .gear-buttons button {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:5px;
+  width:62px; height:80px; padding:8px 4px 13px; border:1px solid #56634f; border-radius:11px;
+  color:#c0cbb4; background:linear-gradient(145deg,#485346,#2c372e 65%);
+  box-shadow:inset 0 1px 0 #b5c3a833, 0 5px 0 #111b15, 0 6px 0 #65715580, 0 7px 8px #0b140c55;
+}
+.control-deck .gear-letter {font-size:30px; line-height:1; font-weight:500;}
+.control-deck .gear-buttons small {font-size:12px; margin:0;}
+.control-deck .gear-buttons small kbd {font-size:10px; padding:0 3px; margin-left:3px;}
+.gear-light {position:absolute; bottom:6px; width:16px; height:3px; border-radius:2px; background:#18251c;}
+.control-deck .gear-buttons button.selected {color:#e7f5b5; border-color:#a5bb72; background:linear-gradient(145deg,#657b43,#3b4b2e); transform:translateY(3px); box-shadow:inset 0 1px 2px #0b170e88,0 2px 0 #152014,0 3px 0 #a3b27866;}
+.gear-buttons button.selected .gear-light {background:#d8ef97; box-shadow:0 0 8px #b9e16c99;}
+.gear-note {display:block; margin-top:14px; font-size:12px; color:#8fa080;}
+.control-deck .steering-control {display:flex; align-items:center; justify-content:center; gap:18px; padding:0 17px; border-left:1px solid #495740; border-right:1px solid #495740;}
+.control-deck .wheel-display {min-width:132px; text-align:center;}
+.steering-wheel {width:128px; height:128px; margin:0 auto; touch-action:none; user-select:none; -webkit-user-select:none; cursor:grab; border-radius:50%; filter:drop-shadow(0 5px 3px #07100988);}
+.steering-wheel.is-dragging {cursor:grabbing; filter:drop-shadow(0 3px 3px #07100988);}
+.steering-wheel[aria-disabled="true"] {cursor:default; opacity:.45;}
+.steering-wheel .wheel-indicator {display:block; width:100%; height:100%; transition:transform .08s linear;}
+.steering-wheel svg {display:block; width:100%; height:100%; pointer-events:none;}
+.control-deck .wheel-display .control-label {margin-top:5px; font-size:12px; font-variant-numeric:tabular-nums;}
+.steering-buttons-wrap {min-width:0;}
+.steering-hint {display:block; color:#a5b596; font-size:12px; line-height:1.7; margin-bottom:11px; text-align:center;}
+.control-deck .steer-buttons {display:flex; gap:8px;}
+.control-deck .steer-buttons button {
+  display:flex; flex-direction:column; align-items:center; justify-content:center; gap:7px;
+  width:59px; min-width:51px; height:77px; padding:8px 5px; border:1px solid #65745b; border-radius:10px;
+  background:linear-gradient(150deg,#4c5a46,#303d30 70%); color:#e2ebd2;
+  box-shadow:inset 0 1px 0 #bec9ab33,0 5px 0 #101c12,0 6px 0 #66765266;
+}
+.control-deck .steer-buttons button .icon {width:21px; height:21px; color:#cdddaf;}
+.control-deck .steer-buttons [data-hold="left"] .icon {transform:rotate(-30deg);}
+.control-deck .steer-buttons [data-hold="right"] .icon {transform:rotate(30deg);}
+.control-deck .steer-buttons strong {font-size:14px; font-weight:500;}
+.control-deck .steer-buttons kbd {font-size:10px; line-height:1; color:#9dac8b;}
+.control-deck .pedal-control {display:flex; align-items:stretch; gap:13px;}
+.control-deck .pedal-control button {
+  position:relative; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:8px;
+  flex:1; min-width:0; height:142px; padding:11px 7px 9px; border:1px solid #62705b; border-radius:13px;
+  background:linear-gradient(150deg,#3e4b3c,#26352a); color:#dce5ce;
+  box-shadow:inset 0 1px 0 #c3d1ad33,0 6px 0 #0b160f,0 7px 0 #71825a66,0 9px 13px #0b140c77;
+}
+.control-deck .pedal-face {display:flex; flex-direction:column; justify-content:space-evenly; width:61px; height:68px; padding:7px 8px; border:1px solid #8d9982; border-radius:8px; transform:skewX(-5deg); background:linear-gradient(140deg,#818c77,#4a5948); box-shadow:inset 0 2px 1px #d3ddbc44,inset 0 -3px 3px #16251977,0 2px 3px #0c160d66;}
+.pedal-face i {height:3px; border-radius:2px; background:#27392b; box-shadow:0 1px 0 #c3cea244;}
+.control-deck .pedal-control strong {font-size:16px; font-weight:600; line-height:1.2;}
+.control-deck .pedal-note {color:#9faf90; font-size:11px; white-space:nowrap;}
+.control-deck .pedal-control kbd {margin-left:5px; font-size:10px; opacity:.8;}
+.control-deck .drive-button {color:#ecf8c1; border-color:#9daf70; background:linear-gradient(145deg,#5c743d,#354d2e);}
+.control-deck .drive-button .pedal-face {width:48px; background:linear-gradient(145deg,#d7eb98,#9dbb68); border-color:#d6e7a4;}
+.control-deck .drive-button .pedal-note {color:#c1d5a3;}
+.control-deck .brake-button .pedal-face {border-bottom:4px solid #ba8977;}
+.control-deck .hold-button.is-held, .control-deck .center-button:active {
+  transform:translateY(4px); border-color:#ccdf9c; filter:brightness(1.13);
+  box-shadow:inset 0 2px 5px #08120a66,0 2px 0 #0b160f,0 3px 0 #9bad7a66;
+}
+.control-deck .hold-button.is-held .pedal-face {box-shadow:inset 0 3px 6px #24351b88;}
+@media(max-width:1250px) and (min-width:761px) {
+  .control-deck {grid-template-columns:120px minmax(270px,1fr) 220px; gap:11px 15px; padding:13px 17px 18px;}
+  .control-deck .gear-buttons {gap:8px;}
+  .control-deck .gear-buttons button {width:54px; height:76px;}
+  .control-deck .steering-control {gap:11px; padding:0 11px;}
+  .control-deck .wheel-display {min-width:104px;}
+  .steering-wheel {width:104px; height:104px;}
+  .control-deck .steer-buttons {gap:6px;}
+  .control-deck .steer-buttons button {width:50px; min-width:44px; height:74px;}
+  .steering-hint {font-size:11px;}
+  .control-deck .pedal-control {gap:10px;}
+  .control-deck .pedal-control button {height:132px;}
+  .control-deck .pedal-face {height:61px; width:57px;}
+}
+@media(max-width:760px) {
+  .control-deck {grid-template-columns:96px minmax(0,1fr); gap:10px 12px; padding:12px 13px 17px;}
+  .deck-heading {gap:8px;}
+  .deck-heading strong {font-size:13px;}
+  .deck-heading > span {font-size:10px; max-width:170px; text-align:right; line-height:1.5;}
+  .control-deck .gear-control {align-self:center;}
+  .control-deck .gear-buttons {flex-direction:column; gap:8px; margin-top:8px;}
+  .control-deck .gear-buttons button {flex-direction:row; justify-content:flex-start; gap:10px; width:88px; height:45px; padding:5px 11px; border-radius:8px;}
+  .control-deck .gear-letter {font-size:25px;}
+  .control-deck .gear-buttons small {font-size:12px;}
+  .control-deck .gear-buttons kbd {display:none;}
+  .gear-light {width:3px; height:12px; bottom:auto; right:7px;}
+  .gear-note {font-size:10px; margin-top:10px;}
+  .control-deck .control-label {font-size:12px;}
+  .control-deck .steering-control {display:grid; grid-template-columns:88px minmax(0,1fr); gap:10px; padding:0 0 0 10px; border-right:0;}
+  .control-deck .wheel-display {min-width:0;}
+  .steering-wheel {width:88px; height:88px;}
+  .control-deck .wheel-display .control-label {font-size:10px; margin-top:7px;}
+  .steering-hint {display:none;}
+  .control-deck .steer-buttons {display:grid; grid-template-columns:1fr; gap:6px;}
+  .control-deck .steer-buttons button {flex-direction:row; gap:6px; min-width:0; width:100%; height:44px; padding:5px; border-radius:7px; box-shadow:inset 0 1px 0 #bec9ab33,0 3px 0 #101c12;}
+  .control-deck .steer-buttons button .icon {width:17px; height:17px;}
+  .control-deck .steer-buttons strong {font-size:12px;}
+  .control-deck .steer-buttons kbd {display:none;}
+  .control-deck .pedal-control {grid-column:1/-1; gap:12px;}
+  .control-deck .pedal-control button {display:grid; grid-template-columns:43px minmax(0,1fr); grid-template-rows:auto auto; column-gap:10px; row-gap:4px; height:69px; padding:9px 12px; text-align:left; justify-items:start;}
+  .control-deck .pedal-face {grid-column:1; grid-row:1/3; width:42px; height:46px; padding:5px 6px; border-radius:6px;}
+  .control-deck .drive-button .pedal-face {width:33px; justify-self:center;}
+  .control-deck .pedal-control strong {font-size:16px; align-self:end;}
+  .control-deck .pedal-note {font-size:10px; align-self:start;}
+  .control-deck .pedal-control kbd {display:none;}
+  .workspace[data-screen="practice"] .stage {min-height:180px;}
+}
+@media(max-height:720px) and (max-width:760px) {
+  .workspace[data-screen="practice"] {min-height:0;}
+  .workspace[data-screen="practice"] .stage {min-height:120px;}
+  .workspace[data-screen="practice"] .scene-footer {display:none;}
+  .control-deck {padding-top:9px; padding-bottom:14px; gap:7px 10px;}
+  .deck-heading > span {display:none;}
+  .steering-hint {display:none;}
+}
+@media(max-height:540px) and (min-width:761px) {
+  .app-header {height:50px; padding:0 20px;}
+  .brand-symbol {width:33px; height:33px; border-radius:9px;}
+  .brand {font-size:18px;}
+  .brand small {display:none;}
+  .workspace[data-screen="practice"] {height:calc(100dvh - 50px); min-height:0; grid-template-columns:1fr; padding:8px;}
+  .practice-panel {display:none!important;}
+  .workspace[data-screen="practice"] .scene-toolbar {height:42px; min-height:42px;}
+  .workspace[data-screen="practice"] .scene-footer {display:none;}
+  .workspace[data-screen="practice"] .stage {min-height:100px;}
+  .control-deck {grid-template-columns:115px minmax(250px,1fr) 210px; gap:12px; padding:8px 17px 13px;}
+  .deck-heading {display:none;}
+  .control-deck .gear-buttons {margin-top:6px;}
+  .control-deck .gear-buttons button {height:64px;}
+  .gear-note {display:none;}
+  .control-deck .wheel-display {min-width:82px;}
+  .steering-wheel {width:82px; height:82px;}
+  .control-deck .wheel-display .control-label {font-size:10px; margin-top:0;}
+  .control-deck .steer-buttons button {height:62px; gap:5px;}
+  .steering-hint {display:none;}
+  .control-deck .pedal-control button {height:94px; gap:5px;}
+  .control-deck .pedal-face {height:39px; width:50px;}
+  .control-deck .drive-button .pedal-face {width:35px;}
+  .control-deck .pedal-note {font-size:10px;}
+  .feedback {top:8px; padding:8px 11px;}
+  .feedback #feedback-detail {display:none;}
+  .telemetry {top:8px; padding:7px 10px;}
+  .telemetry .stat-line {display:none;}
+  .speed {padding-bottom:0;}
+  .session-stats {bottom:8px;}
+  .scene-legend {display:none;}
+}
+/* Compact telemetry leaves the driving car visible in narrow windows. */
+@media(max-width:760px) {
+  .feedback {right:10px; top:10px; padding:8px 11px;}
+  .feedback #feedback-detail {font-size:10px; line-height:1.5; margin-top:3px;}
+  .telemetry {top:auto; bottom:0; left:0; right:0; width:auto; height:34px; display:flex; align-items:center; gap:13px; padding:5px 12px; border-radius:0; border-width:1px 0 0; background:#1b2921f2;}
+  .telemetry .speed {display:flex; align-items:center; padding:0; gap:5px;}
+  .telemetry .speed>strong {font-size:18px; letter-spacing:0;}
+  .telemetry .speed>span {font-size:9px;}
+  .telemetry .speed>b {font-size:13px; padding:1px 6px; margin-left:4px;}
+  .telemetry .stat-line {display:flex; gap:7px; margin-left:auto; border:0; padding:0; font-size:10px; white-space:nowrap;}
+  .telemetry .stat-line strong {font-size:11px;}
+  .session-stats {top:67px; bottom:auto; left:10px; font-size:10px; padding:5px 8px; gap:12px;}
+  .workspace[data-screen="practice"] .scene-legend {display:none;}
+}

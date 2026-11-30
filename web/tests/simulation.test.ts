@@ -20,6 +20,14 @@ describe('车辆运动与几何边界',()=>{
     const stopped=integrate({...initial('D'),speed:.01,steering:.01},{...emptyInput(),brake:true,center:true},1/60);
     expect(stopped.speed).toBe(0);expect(stopped.steering).toBe(0);
   });
+  it('拖动方向盘的目标转角平滑响应，限制范围并允许回正优先',()=>{
+    const turned=integrate(initial(),{...emptyInput(),steeringTarget:99},1);
+    expect(turned.steering).toBe(CAR.maxSteering);expect(turned.heading).toBe(0);
+    const centered=integrate(turned,{...emptyInput(),steeringTarget:CAR.maxSteering,center:true},1);
+    expect(centered.steering).toBe(0);
+    const unchanged=integrate(turned,{...emptyInput(),steeringTarget:NaN},1);
+    expect(unchanged.steering).toBe(turned.steering);
+  });
   it('完整车身入位与车角在外区别判定',()=>{
     const target={x:0,y:0,length:5.8,width:2.8,heading:0};
     expect(isInside({x:0,y:0,length:4.5,width:1.8,heading:0},target)).toBe(true);
