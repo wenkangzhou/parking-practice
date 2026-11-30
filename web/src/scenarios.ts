@@ -1,0 +1,40 @@
+import { CAR, type Boundary, type Obstacle, type Scenario } from './simulation';
+
+const radius=CAR.wheelbase/Math.tan(CAR.maxSteering);
+const walls=(left:number,right:number,bottom:number,top:number):Obstacle[]=>[
+  {id:'bottom',x:(left+right)/2,y:bottom-.2,length:right-left+.8,width:.4,heading:0,kind:'curb'},
+  {id:'top',x:(left+right)/2,y:top+.2,length:right-left+.8,width:.4,heading:0,kind:'curb'},
+  {id:'left',x:left-.2,y:(bottom+top)/2,length:.4,width:top-bottom,heading:0,kind:'curb'},
+  {id:'right',x:right+.2,y:(bottom+top)/2,length:.4,width:top-bottom,heading:0,kind:'curb'},
+];
+const vertical=(id:string,x:number,y:number,length:number):Boundary=>({id,x,y,length,width:.08,heading:Math.PI/2});
+const horizontal=(id:string,x:number,y:number,length:number):Boundary=>({id,x,y,length,width:.08,heading:0});
+
+export const scenarios:Record<Scenario['id'],Scenario>={
+  'parallel-right': {
+    id:'parallel-right',title:'侧方停车',short:'在两车之间，从容入位',english:'PARALLEL PARKING',
+    description:'练习转向、回正和收车头，找到车身与路沿的距离感。',
+    spawn:{x:4,y:2.8,heading:0},
+    target:{x:0,y:0,length:7.5,width:2.8,heading:0},
+    obstacles:[...walls(-11.5,12,-1.4,7.8),
+      {id:'front-car',x:6.3,y:0,length:4.5,width:1.8,heading:0,kind:'car',color:'#8da2a3'},
+      {id:'rear-car',x:-6.3,y:0,length:4.5,width:1.8,heading:0,kind:'car',color:'#a8b6a3'},
+    ],
+    boundaries:[vertical('bay-front',3.79,0,2.8),vertical('bay-rear',-3.79,0,2.8),horizontal('bay-curb',0,-1.44,7.5),{...horizontal('entry',0,1.4,7.5),entry:true}],
+    view:{minX:-12.2,maxX:12.7,minY:-3,maxY:8.7},
+    tips:[{title:'向右倒入',text:'R 挡，向右转向，让车尾慢慢进入车位。'},{title:'回正观察',text:'留意前后车的距离，必要时停下来调整。'},{title:'向左收头',text:'向左转向收进车头，让车身与路沿平行。'},{title:'摆正停稳',text:'车身完整入位后刹车，保持停稳 1 秒。'}],
+  },
+  'reverse-bay-right': {
+    id:'reverse-bay-right',title:'倒车入库',short:'让车尾先入，车身摆正',english:'REVERSE BAY PARKING',
+    description:'观察库角与车身夹角，练习转弯入库和方向修正。',
+    spawn:{x:radius,y:3.1,heading:0},
+    target:{x:0,y:-2.9,length:5.8,width:2.8,heading:Math.PI/2},
+    obstacles:[...walls(-10.3,11.8,-5.8,7.2),
+      {id:'left-car',x:-3.4,y:-2.9,length:4.5,width:1.8,heading:Math.PI/2,kind:'car',color:'#a8b6a3'},
+      {id:'right-car',x:3.4,y:-2.9,length:4.5,width:1.8,heading:Math.PI/2,kind:'car',color:'#8da2a3'},
+    ],
+    boundaries:[vertical('bay-left',-1.44,-2.9,5.8),vertical('bay-right',1.44,-2.9,5.8),horizontal('bay-back',0,-5.84,2.8),{...horizontal('entry',0,0,2.8),entry:true}],
+    view:{minX:-11,maxX:12.5,minY:-7.2,maxY:8.1},
+    tips:[{title:'向右转向',text:'R 挡，车尾向右侧车位靠近，留意车头外摆。'},{title:'观察库角',text:'慢慢调整转向，避免车身扫到车位侧边。'},{title:'车身摆正',text:'车身与两侧库线平行后，按 C 回正。'},{title:'直倒停稳',text:'继续倒入车位，车头朝库口，入位后刹车。'}],
+  },
+};

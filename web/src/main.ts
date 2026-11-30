@@ -1,0 +1,182 @@
+import './style.css';
+import { CAR, STEP, Simulation, emptyInput, type Input, type Scenario } from './simulation';
+import { scenarios } from './scenarios';
+import { ParkingRenderer, type ViewMode } from './renderer';
+
+const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
+const icons={
+  parking:svg('<path d="M6 20V4h7a5 5 0 0 1 0 10H6"/><path d="M13 14l5 6M3 20h7"/>'),
+  back:svg('<path d="m14 6-6 6 6 6M8 12h12"/>'),
+  reset:svg('<path d="M3 10a9 9 0 1 1 1.5 7M3 4v6h6"/>'),
+  help:svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>'),
+  keyboard:svg('<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M6 9h.01M10 9h.01M14 9h.01M18 9h.01M6 13h.01M10 13h.01M14 13h.01M18 13h.01M7 16h10"/>'),
+  top:svg('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M9 4v16M15 4v16M4 9h16M4 15h16"/>'),
+  outside:svg('<path d="m12 3 9 5-9 5-9-5 9-5ZM3 12l9 5 9-5M3 16l9 5 9-5"/>'),
+  pause:svg('<path d="M8 5v14M16 5v14"/>'),
+  play:svg('<path d="m9 5 11 7-11 7V5Z"/>'),
+  check:svg('<path d="m5 12 4 4L19 6"/>'),
+  close:svg('<path d="m6 6 12 12M6 18 18 6"/>'),
+  wheel:svg('<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M3 11h6.5m5 0H21M12 14.5V21"/>'),
+  left:svg('<path d="m9 6-6 6 6 6M3 12h18"/>'),
+  right:svg('<path d="m15 6 6 6-6 6M21 12H3"/>'),
+  target:svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
+  brake:svg('<circle cx="12" cy="12" r="6"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M9 12h6"/>'),
+};
+const diagram=(parallel:boolean)=>`<svg class="scenario-diagram" viewBox="0 0 100 72" fill="none" aria-hidden="true"><path d="${parallel?'M10 24v39h80V24M33 24v39M67 24v39':'M10 18v45h80V18M33 18v45M67 18v45'}" stroke="#76867a" stroke-width="1.5"/><rect x="${parallel?'37':'39'}" y="${parallel?'33':'27'}" width="${parallel?'26':'22'}" height="${parallel?'18':'31'}" rx="4" fill="#d7eb98"/><path d="${parallel?'M51 28c0-15 23-15 33-15':'M50 23c0-12 18-13 34-13'}" stroke="#d7eb98" stroke-width="1.5" stroke-dasharray="3 3"/><rect x="14" y="32" width="15" height="25" rx="3" fill="#65766a"/><rect x="72" y="32" width="14" height="25" rx="3" fill="#65766a"/></svg>`;
+
+document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
+  <header class="app-header">
+    <button class="brand" data-action="home" aria-label="慢慢停，返回项目选择"><span class="brand-symbol">${icons.parking}</span><span>慢慢停<small>PARKING PRACTICE</small></span></button>
+    <div class="header-center"><span class="header-line"></span>给车感一点练习的时间<span class="header-line"></span></div>
+    <button class="quiet-button" data-action="help">${icons.help}<span>操作指南</span></button>
+  </header>
+  <main class="workspace" id="workspace" data-screen="home">
+    <aside class="welcome-panel" id="welcome">
+      <div class="eyebrow"><span class="tiny-square"></span>你的在线停车练习场</div>
+      <h1>把每一把，<br><em>都停好。</em></h1>
+      <p class="intro">慢一点，看清楚。<br>在反复练习里，找到停车的感觉。</p>
+      <div class="scenario-options" aria-label="选择练习项目">
+        ${Object.values(scenarios).map((s,i)=>`<button class="scenario-card ${i===0?'featured':''}" data-start="${s.id}">${diagram(i===0)}<span class="card-content"><span class="card-title">${s.title}</span><span class="card-description">${s.short}</span><span class="card-cta">开始练习 <span class="start-dot">${icons.play}</span></span></span></button>`).join('')}
+      </div>
+      <div class="welcome-note">${icons.keyboard}<div>键盘或鼠标即可操作<small>免登录 · 低速练习 · 随时重来</small></div></div>
+      <p class="scope-note">练习空间感与动作顺序，实际驾驶仍需在教练指导下练习。</p>
+    </aside>
+    <aside class="practice-panel hidden" id="practice-panel">
+      <button class="back-button" data-action="home">${icons.back}返回练习场</button>
+      <div class="eyebrow" id="exercise-english">PARALLEL PARKING</div>
+      <h1 class="exercise-title" id="exercise-title">侧方停车</h1>
+      <p class="exercise-description" id="exercise-description"></p>
+      <div class="guide-heading"><span>入位小提示</span><button class="text-button" data-action="tips" aria-expanded="true">收起</button></div>
+      <ol class="tips-list" id="tips-list"></ol>
+      <div class="practice-reminder">${icons.target}<p>可以停下来，也可以前进修正。<br>先看清空间关系，再慢慢入位。</p></div>
+      <div class="keyboard-note"><kbd>W</kbd>行驶 <kbd>A</kbd><kbd>D</kbd>转向<br><kbd>C</kbd>回正 <kbd>空格</kbd>刹车</div>
+    </aside>
+    <section class="scene-column" aria-label="停车练习区域">
+      <div class="scene-toolbar">
+        <div class="scene-heading"><span class="field-dot"></span><span id="scene-label">侧方停车 · 场景预览</span><span class="preview-tag" id="preview-tag">3D PREVIEW</span></div>
+        <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
+      </div>
+      <div class="stage" id="stage" tabindex="0" aria-label="驾驶操作区域，W 行驶，A D 转向，C 回正，空格刹车">
+        <div id="world"></div>
+        <div class="scene-watermark">PARKING<br><span>PRACTICE FIELD</span></div>
+        <div class="scene-legend"><span><i class="legend-car"></i>你的车辆</span><span><i class="legend-target"></i>目标车位</span></div>
+        <div class="preview-caption" id="preview-caption"><span class="caption-rule"></span><div>让练习，变得轻松一点。<small>两个停车场景，两种观察视角。</small></div></div>
+        <div class="feedback practice-only" id="feedback" role="status" aria-live="polite"><span class="feedback-icon">${icons.target}</span><div><strong id="feedback-title"></strong><span id="feedback-detail"></span></div></div>
+        <div class="telemetry practice-only"><div class="speed"><strong id="speed">0.0</strong><span>km/h</span><b id="gear-badge">R</b></div><div class="stat-line"><span>最近障碍</span><strong id="distance">—</strong></div><div class="stat-line"><span>方向偏差</span><strong id="angle">0°</strong></div></div>
+        <div class="session-stats practice-only"><span>用时 <b id="time">00:00</b></span><span>碰撞 <b id="collision-count">0</b></span><span>越线 <b id="crossing-count">0</b></span></div>
+        <div class="stage-toast hidden" id="toast" role="status"></div>
+        <div class="stage-overlay hidden" id="overlay"><section class="overlay-card" id="pause-card"><div class="overlay-symbol">${icons.pause}</div><span class="eyebrow">TAKE YOUR TIME</span><h2>休息一下，再继续</h2><p>车辆已停止，练习进度为你保留。</p><button class="primary-button" data-action="resume">继续练习</button><button class="text-button" data-action="home">返回练习场</button></section><section class="overlay-card hidden" id="result-card"><div class="overlay-symbol">${icons.check}</div><span class="eyebrow">NICELY PARKED</span><h2>这一把，停好了。</h2><p id="result-caption"></p><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></section></div>
+        <div class="stage-overlay hidden" id="error-overlay"><section class="overlay-card"><div class="overlay-symbol">${icons.outside}</div><h2>暂时无法打开 3D 场景</h2><p>请使用支持 WebGL 2 的桌面浏览器，并开启硬件加速后重试。</p><button class="primary-button" data-action="retry">重新加载</button></section></div>
+      </div>
+      <div class="control-deck practice-only">
+        <div class="gear-control"><span class="control-label">行驶挡位</span><div class="gear-buttons"><button data-gear="D" title="前进挡（1）">D<small>前进 <kbd>1</kbd></small></button><button data-gear="R" class="selected" title="倒车挡（2）">R<small>倒车 <kbd>2</kbd></small></button></div></div>
+        <div class="steering-control"><div class="wheel-display"><span class="wheel-indicator" id="wheel-indicator">${icons.wheel}</span><span class="control-label" id="steering-label">方向已回正</span></div><div class="steer-buttons"><button class="hold-button" data-hold="left" aria-label="按住向左转向">${icons.left}<kbd>A</kbd></button><button class="center-button" data-action="center">回正<kbd>C</kbd></button><button class="hold-button" data-hold="right" aria-label="按住向右转向">${icons.right}<kbd>D</kbd></button></div></div>
+        <div class="pedal-control"><button class="drive-button hold-button" data-hold="drive">${icons.play}<span id="drive-label">按住倒车</span><kbd>W</kbd></button><button class="brake-button hold-button" data-hold="brake">${icons.brake}<span>刹车</span><kbd>空格</kbd></button></div>
+      </div>
+      <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
+    </section>
+  </main>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>按住行驶键，车辆按照当前挡位低速移动；松开后减速停车。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">R 挡下按 W 也是倒车。转向键松开后保留角度，按 C 才回正。请停稳后换挡，换挡后重新按下行驶键。</div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。车身完整入位、方向偏差不超过 5°，停稳 1 秒即可完成。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
+`;
+
+const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
+const text=(id:string,value:string)=>{const node=el(id);if(node.textContent!==value)node.textContent=value;};
+const visible=(id:string,show:boolean)=>el(id).classList.toggle('hidden',!show);
+const formatTime=(time:number)=>`${Math.floor(time/60).toString().padStart(2,'0')}:${Math.floor(time%60).toString().padStart(2,'0')}`;
+let screen:'home'|'practice'='home';
+let current=scenarios['parallel-right'];let sim=new Simulation(current);
+let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
+let centerRequested=false;let accumulator=0,last=0,lastHUD=0,toastTimer=0;
+const keys=new Set<string>(),pointers=new Map<number,keyof Input>();
+const inputs=():Input=>({drive:keys.has('KeyW')||keys.has('ArrowUp')||[...pointers.values()].includes('drive'),brake:keys.has('Space')||[...pointers.values()].includes('brake'),left:keys.has('KeyA')||keys.has('ArrowLeft')||[...pointers.values()].includes('left'),right:keys.has('KeyD')||keys.has('ArrowRight')||[...pointers.values()].includes('right'),center:centerRequested});
+function clearInputs(){keys.clear();pointers.clear();centerRequested=false;document.querySelectorAll('.is-held').forEach(b=>b.classList.remove('is-held'));accumulator=0;}
+function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
+function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
+function showError(){clearInputs();if(screen==='practice')sim.pause();visible('error-overlay',true);}
+try {renderer=new ParkingRenderer(el('world'),showError);renderer.setScenario(current);setView('outside');}
+catch(error){console.error('3D scene initialization failed',error);showError();}
+function start(id:Scenario['id']) {
+  clearInputs();current=scenarios[id];sim=new Simulation(current);screen='practice';
+  el('workspace').dataset.screen=screen;visible('welcome',false);visible('practice-panel',true);visible('preview-caption',false);visible('preview-tag',false);
+  text('exercise-title',current.title);text('exercise-english',current.english);text('exercise-description',current.description);text('scene-label',`${current.title} · 自由练习`);
+  el('tips-list').innerHTML=current.tips.map(t=>`<li><strong>${t.title}</strong><p>${t.text}</p></li>`).join('');
+  text('footer-note','W 跟随挡位行驶 · 松开减速 · 允许前进修正');
+  renderer?.setScenario(current);setView(preferredView);updateHUD();el('stage').focus({preventScroll:true});
+}
+function home(){
+  clearInputs();sim.reset();screen='home';el('workspace').dataset.screen=screen;visible('welcome',true);visible('practice-panel',false);visible('preview-caption',true);visible('preview-tag',true);visible('overlay',false);
+  current=scenarios['parallel-right'];sim=new Simulation(current);renderer?.setScenario(current);setView('outside');text('scene-label','侧方停车 · 场景预览');text('footer-note','先选一个项目，开始今天的练习');
+}
+function reset(){clearInputs();sim.reset();updateHUD();el('stage').focus({preventScroll:true});}
+function pause(){if(screen!=='practice')return;clearInputs();sim.pause();updateHUD();}
+function resume(){clearInputs();sim.resume();updateHUD();el('stage').focus({preventScroll:true});}
+function gear(value:'D'|'R'){if(!sim.setGear(value))toast('请先停车，再切换挡位');else toast(`已切换${value==='R'?'倒车':'前进'}挡，重新按住 W 行驶`);updateHUD();}
+function action(name:string){
+  if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
+  else if(name==='center'){centerRequested=true;el('stage').focus({preventScroll:true});}
+  else if(name==='help'){pause();el<HTMLDialogElement>('help-dialog').showModal();}
+  else if(name==='close-help')el<HTMLDialogElement>('help-dialog').close();
+  else if(name==='tips'){const list=el('tips-list');list.classList.toggle('hidden');const button=document.querySelector<HTMLButtonElement>('[data-action="tips"]')!;button.textContent=list.classList.contains('hidden')?'展开':'收起';button.setAttribute('aria-expanded',String(!list.classList.contains('hidden')));}
+  else if(name==='retry')window.location.reload();
+}
+document.addEventListener('click',event=>{
+  const target=(event.target as HTMLElement).closest<HTMLButtonElement>('button');if(!target)return;
+  if(target.dataset.start)start(target.dataset.start as Scenario['id']);
+  else if(target.dataset.view){setView(target.dataset.view as ViewMode);if(screen==='practice')el('stage').focus({preventScroll:true});}
+  else if(target.dataset.gear){gear(target.dataset.gear as 'D'|'R');el('stage').focus({preventScroll:true});}
+  else if(target.dataset.action)action(target.dataset.action);
+});
+document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{
+  const release=(event:PointerEvent)=>{pointers.delete(event.pointerId);button.classList.remove('is-held');};
+  button.addEventListener('pointerdown',event=>{
+    if(screen!=='practice'||sim.phase==='paused'||sim.phase==='completed'||(event.pointerType==='mouse'&&event.button!==0))return;
+    event.preventDefault();button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,button.dataset.hold as keyof Input);button.classList.add('is-held');if(button.dataset.hold==='left'||button.dataset.hold==='right')centerRequested=false;el('stage').focus({preventScroll:true});
+  });
+  button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);
+  button.addEventListener('pointermove',event=>{const r=button.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)release(event);});
+});
+const drivingKeys=new Set(['KeyW','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowRight','Space']);
+document.addEventListener('keydown',event=>{
+  if(screen!=='practice'||el<HTMLDialogElement>('help-dialog').open)return;
+  if((event.target as HTMLElement).closest('button,input,textarea,select'))return;
+  if(drivingKeys.has(event.code)||['KeyC','KeyV','KeyT','Digit1','Digit2','Escape'].includes(event.code))event.preventDefault();else return;
+  if(event.repeat)return;
+  if(event.code==='Escape'){sim.phase==='paused'?resume():pause();return;}
+  if(event.code==='KeyV'){setView(renderer?.view==='top'?'outside':'top');return;}
+  if(event.code==='KeyT'){reset();return;}
+  if(sim.phase==='paused'||sim.phase==='completed')return;
+  if(event.code==='Digit1'){gear('D');return;}if(event.code==='Digit2'){gear('R');return;}
+  if(event.code==='KeyC')centerRequested=true;
+  else{keys.add(event.code);if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(event.code))centerRequested=false;}
+});
+document.addEventListener('keyup',event=>keys.delete(event.code));
+window.addEventListener('blur',()=>{if(screen==='practice')pause();else clearInputs();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+function updateHUD(){
+  if(screen!=='practice')return;
+  const v=sim.vehicle,f=sim.feedback,nearest=sim.nearest;
+  renderer?.highlightObstacle(nearest.distance<=.5?nearest.id:'');
+  text('speed',(Math.abs(v.speed)*3.6).toFixed(1));text('gear-badge',v.gear);text('distance',Number.isFinite(nearest.distance)?`${Math.round(nearest.distance*100)} cm`:'—');
+  text('angle',`${Math.round(sim.angleError*180/Math.PI)}°`);text('time',formatTime(sim.elapsed));text('collision-count',String(sim.collisions));text('crossing-count',String(sim.crossings));
+  text('feedback-title',f.title);text('feedback-detail',f.detail);el('feedback').dataset.kind=f.kind;
+  const percent=Math.round(v.steering/CAR.maxSteering*100);
+  text('steering-label',Math.abs(percent)<1?'方向已回正':`向${percent>0?'左':'右'} ${Math.abs(percent)}%`);
+  el('wheel-indicator').style.transform=`rotate(${-percent*1.25}deg)`;text('drive-label',v.gear==='R'?'按住倒车':'按住前进');
+  document.querySelectorAll<HTMLButtonElement>('[data-gear]').forEach(button=>{button.classList.toggle('selected',button.dataset.gear===v.gear);button.setAttribute('aria-pressed',String(button.dataset.gear===v.gear));});
+  const paused=sim.phase==='paused',complete=sim.phase==='completed';visible('overlay',paused||complete);visible('pause-card',paused);visible('result-card',complete);
+  document.querySelectorAll<HTMLButtonElement>('.control-deck button').forEach(button=>button.disabled=paused||complete);
+  if(complete){text('result-time',formatTime(sim.elapsed));text('result-collisions',String(sim.collisions));text('result-crossings',String(sim.crossings));text('result-caption',sim.collisions===0&&sim.crossings===0?'无碰撞、无越线完成，继续保持。':'这次的调整，也是下一次的经验。');clearInputs();}
+}
+function frame(now:number){
+  const dt=Math.max(0,Math.min((now-(last||now))/1000,.1));last=now;
+  if(screen==='practice'&&(sim.phase==='ready'||sim.phase==='running')){
+    accumulator=Math.min(accumulator+dt,STEP*5);
+    while(accumulator>=STEP){sim.step(inputs());if(Math.abs(sim.vehicle.steering)<1e-8)centerRequested=false;accumulator-=STEP;}
+  }else accumulator=0;
+  renderer?.render(sim.vehicle,screen==='practice'?sim:undefined);
+  if(now-lastHUD>100){lastHUD=now;updateHUD();}
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+// Development-only diagnostic access supports repeatable interaction checks; it is absent from production builds.
+if(import.meta.env.DEV) Object.assign(window,{parkingDebug:{get simulation(){return sim;},get screen(){return screen;},get view(){return renderer?.view;},scenarios,start}});
