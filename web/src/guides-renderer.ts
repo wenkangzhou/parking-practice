@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { carRect, corners, type Obstacle, type Point, type Vehicle } from './simulation';
-import { predictGuides, type GuidePrediction, type GuideSample } from './guides';
+import { GUIDE_MARKERS, predictGuides, type GuidePrediction, type GuideSample } from './guides';
 
 const colors = {
   path: new THREE.Color('#ffd868'),
@@ -18,7 +18,7 @@ export class ParkingGuides {
   private fill = new THREE.BufferGeometry();
   private positions = new Float32Array(4096 * 3);
   private tint = new Float32Array(4096 * 3);
-  private fillPositions = new Float32Array(1024 * 3);
+  private fillPositions = new Float32Array(2048 * 3);
   private cursor = 0;
   private fillCursor = 0;
   private signature = '';
@@ -39,7 +39,7 @@ export class ParkingGuides {
     this.labels = document.createElement('div');
     this.labels.className = 'guide-distance-labels hidden';
     this.labels.setAttribute('aria-label', '预测行驶距离刻度');
-    this.tags = [0.5, 1, 2, 3].map(distance => {
+    this.tags = GUIDE_MARKERS.map(distance => {
       const tag = document.createElement('span');
       tag.className = `guide-distance ${distance <= .5 ? 'near' : distance <= 1 ? 'middle' : 'far'}`;
       tag.textContent = `${distance} m`;
@@ -67,13 +67,14 @@ export class ParkingGuides {
         ? 2 * camera.position.distanceTo(new THREE.Vector3(vehicle.x, 0, -vehicle.y)) * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)) / height
         : .03;
     this.lineWidth = Math.max(.045, Math.min(.18, unitsPerPixel * 1.8));
-    const signature = [vehicle.x, vehicle.y, vehicle.heading, vehicle.steering, vehicle.gear, this.lineWidth.toFixed(3)].join('|');
+    const signature = [vehicle.x, vehicle.y, vehicle.heading, vehicle.steering, vehicle.gear, vehicle.modelId, this.lineWidth.toFixed(3)].join('|');
     if (signature !== this.signature || obstacles !== this.priorObstacles) {
       this.signature = signature; this.priorObstacles = obstacles;
       this.prediction = predictGuides(vehicle, obstacles);
       this.build(vehicle, this.prediction);
     }
     camera.updateMatrixWorld();
+    const occupied:{x:number;y:number;halfWidth:number;halfHeight:number}[]=[];
     for (let i = 0; i < this.tags.length; i++) {
       const tag = this.tags[i], marker = this.prediction!.markers.find(p => p.distance === Number(tag.dataset.distance));
       if (!marker) { tag.hidden = true; continue; }
@@ -83,6 +84,12 @@ export class ParkingGuides {
       const x = (point.x + 1) / 2 * width, y = (1 - point.y) / 2 * height;
       tag.hidden = point.z < -1 || point.z > 1 || x < 20 || x > width - 20 || y < 10 || y > height - 12;
       tag.style.left = `${x}px`; tag.style.top = `${y}px`;
+      if(!tag.hidden){
+        const bounds={x,y,halfWidth:tag.offsetWidth/2+3,halfHeight:tag.offsetHeight/2+2};
+        // Keep nearer labels first; every distance line still remains visible.
+        tag.hidden=occupied.some(b=>Math.abs(b.x-x)<b.halfWidth+bounds.halfWidth&&Math.abs(b.y-y)<b.halfHeight+bounds.halfHeight);
+        if(!tag.hidden)occupied.push(bounds);
+      }
     }
   }
 

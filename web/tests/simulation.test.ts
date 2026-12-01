@@ -3,7 +3,7 @@ import { CAR, Simulation, carRect, emptyInput, integrate, intersects, isInside, 
 import { scenarios } from '../src/scenarios';
 import { referenceRoutes,runActions } from './reference-routes';
 
-const initial=(gear:'D'|'R'='R'):Vehicle=>({x:0,y:0,heading:0,speed:0,steering:0,gear});
+const initial=(gear:'D'|'R'='R'):Vehicle=>({x:0,y:0,heading:0,speed:0,steering:0,gear,modelId:'sedan'});
 describe('车辆运动与几何边界',()=>{
   it('前进向左与倒车向左的车头旋转方向相反',()=>{
     const forward=integrate({...initial('D'),speed:.5,steering:.3},emptyInput(),1/60);
@@ -44,14 +44,14 @@ describe('车辆运动与几何边界',()=>{
 });
 describe('练习状态与判定',()=>{
   it.each(Object.values(scenarios))('$title 有可走通的无碰撞无越线路线',scenario=>{
-    const sim=runActions(new Simulation(scenario),referenceRoutes[scenario.id]);
+    const sim=runActions(new Simulation(scenario, 'sedan'),referenceRoutes[scenario.id]);
     expect(sim.collisions,JSON.stringify(sim.vehicle)).toBe(0);
     expect(sim.crossings,JSON.stringify(sim.vehicle)).toBe(0);
     expect(sim.inside,JSON.stringify(sim.vehicle)).toBe(true);
     expect(sim.phase,JSON.stringify(sim.vehicle)).toBe('completed');
   });
   it('倒库入口开放，反向朝向不算完成',()=>{
-    const sim=new Simulation(scenarios['reverse-bay-right']);
+    const sim=new Simulation(scenarios['reverse-bay-right'], 'sedan');
     sim.vehicle={...initial(),x:0,y:0,heading:Math.PI/2};
     sim.step(emptyInput());expect(sim.crossings).toBe(0);
     sim.vehicle={...initial(),x:0,y:-1.55,heading:-Math.PI/2};
@@ -59,26 +59,26 @@ describe('练习状态与判定',()=>{
     expect(sim.inside).toBe(true);expect(sim.phase).not.toBe('completed');
   });
   it('完成需要保持一秒，离开条件后重新计时',()=>{
-    const sim=new Simulation(scenarios['parallel-right']);
+    const sim=new Simulation(scenarios['parallel-right'], 'sedan');
     sim.vehicle={...initial(),x:-CAR.centerOffset,y:0};
     for(let i=0;i<30;i++)sim.step(emptyInput());expect(sim.phase).not.toBe('completed');
     sim.vehicle.y=3;sim.step(emptyInput());expect(sim.hold).toBe(0);
     sim.vehicle.y=0;for(let i=0;i<61;i++)sim.step(emptyInput());expect(sim.phase).toBe('completed');
   });
   it('暂停时停止运动和计时，重练清空统计与状态',()=>{
-    const sim=new Simulation(scenarios['parallel-right']);sim.step({...emptyInput(),drive:true});sim.pause();
+    const sim=new Simulation(scenarios['parallel-right'], 'sedan');sim.step({...emptyInput(),drive:true});sim.pause();
     const before=JSON.stringify(sim.vehicle),time=sim.elapsed;
     for(let i=0;i<30;i++)sim.step({...emptyInput(),drive:true});
     expect(JSON.stringify(sim.vehicle)).toBe(before);expect(sim.elapsed).toBe(time);
     sim.collisions=3;sim.resume();sim.reset();expect(sim.collisions).toBe(0);expect(sim.phase).toBe('ready');expect(sim.vehicle.gear).toBe('R');
   });
   it('换挡必须停稳，并等待松开行驶键',()=>{
-    const sim=new Simulation(scenarios['parallel-right']);sim.vehicle.speed=.2;expect(sim.setGear('D')).toBe(false);
+    const sim=new Simulation(scenarios['parallel-right'], 'sedan');sim.vehicle.speed=.2;expect(sim.setGear('D')).toBe(false);
     sim.vehicle.speed=0;expect(sim.setGear('D')).toBe(true);sim.step({...emptyInput(),drive:true});expect(sim.vehicle.speed).toBe(0);
     sim.step(emptyInput());sim.step({...emptyInput(),drive:true});expect(sim.vehicle.speed).toBeGreaterThan(0);
   });
   it('碰撞不能穿透，同一持续接触只计一次，并可离开后重新计数',()=>{
-    const sim=new Simulation(scenarios['parallel-right']);sim.vehicle={...initial('D'),x:7,y:4};
+    const sim=new Simulation(scenarios['parallel-right'], 'sedan');sim.vehicle={...initial('D'),x:7,y:4};
     for(let i=0;i<700;i++)sim.step({...emptyInput(),drive:true});
     expect(sim.collisions).toBe(1);
     const body=carRect(sim.vehicle);expect(sim.scenario.obstacles.some(o=>intersects(body,o))).toBe(false);
@@ -88,7 +88,7 @@ describe('练习状态与判定',()=>{
     sim.setGear('D');sim.step(emptyInput());for(let i=0;i<200;i++)sim.step({...emptyInput(),drive:true});expect(sim.collisions).toBe(2);
   });
   it('禁止线接触去重，有限边界的延长线不触发',()=>{
-    const sim=new Simulation(scenarios['reverse-bay-right']);sim.vehicle={...initial(),x:1.5,y:-2,heading:Math.PI/2};
+    const sim=new Simulation(scenarios['reverse-bay-right'], 'sedan');sim.vehicle={...initial(),x:1.5,y:-2,heading:Math.PI/2};
     for(let i=0;i<5;i++)sim.step(emptyInput());expect(sim.crossings).toBe(1);
     sim.vehicle.x=0;sim.step(emptyInput());sim.vehicle.x=1.5;sim.step(emptyInput());expect(sim.crossings).toBe(2);
     sim.reset();sim.vehicle={...initial(),x:1.5,y:4,heading:Math.PI/2};sim.step(emptyInput());expect(sim.crossings).toBe(0);

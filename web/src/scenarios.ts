@@ -1,4 +1,5 @@
 import { CAR, type Boundary, type Obstacle, type Scenario } from './simulation';
+import { getVehicleSpec, type VehicleModelId } from './vehicles';
 
 const radius=CAR.wheelbase/Math.tan(CAR.maxSteering);
 const walls=(left:number,right:number,bottom:number,top:number):Obstacle[]=>[
@@ -38,3 +39,8 @@ export const scenarios:Record<Scenario['id'],Scenario>={
     tips:[{title:'向右转向',text:'R 挡，车尾向右侧车位靠近，留意车头外摆。'},{title:'观察库角',text:'慢慢调整转向，避免车身扫到车位侧边。'},{title:'车身摆正',text:'车身与两侧库线平行后，按 C 回正。'},{title:'直倒停稳',text:'继续倒入车位，车头朝库口，入位后刹车。'}],
   },
 };
+
+export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId):Scenario {
+  const base=scenarios[id],spec=getVehicleSpec(modelId);
+  return {...base,spawn:{...base.spawn,x:id==='reverse-bay-right'?spec.wheelbase/Math.tan(spec.maxSteering):base.spawn.x}};
+}

@@ -3,7 +3,7 @@ import { CAR, emptyInput, integrate, type Vehicle } from '../src/simulation';
 import { MAX_WHEEL_DEGREES, describeSteering, steeringToWheel, wheelToSteering } from '../src/steering';
 import { predictGuides, predictVehicle } from '../src/guides';
 
-const vehicle = (gear: 'D' | 'R' = 'R', steering = 0): Vehicle => ({ x: 0, y: 0, heading: 0, speed: 0, steering, gear });
+const vehicle = (gear: 'D' | 'R' = 'R', steering = 0): Vehicle => ({ x: 0, y: 0, heading: 0, speed: 0, steering, gear,modelId:'sedan' });
 
 describe('方向盘快捷设置', () => {
   it('半圈、一圈和打满均为从回正算起的绝对位置', () => {
@@ -21,10 +21,10 @@ describe('停车预测辅助线', () => {
     const reverse = predictGuides(vehicle());
     const forward = predictGuides(vehicle('D'));
     expect(reverse.samples[0].left.x).toBeCloseTo(-0.9);
-    expect(reverse.samples.at(-1)!.left.x).toBeCloseTo(-3.9);
+    expect(reverse.samples.at(-1)!.left.x).toBeCloseTo(-5.9);
     expect(forward.samples[0].left.x).toBeCloseTo(3.6);
-    expect(forward.samples.at(-1)!.left.x).toBeCloseTo(6.6);
-    expect(reverse.markers.map(p => p.distance)).toEqual([0.5, 1, 2, 3]);
+    expect(forward.samples.at(-1)!.left.x).toBeCloseTo(8.6);
+    expect(reverse.markers.map(p => p.distance)).toEqual([0.5, 1, 2, 3, 4, 5]);
   });
   it('左右转向的轨迹互为镜像，双侧距离保持车宽', () => {
     const left = predictGuides(vehicle('R', CAR.maxSteering));

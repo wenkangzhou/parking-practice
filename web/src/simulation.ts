@@ -1,8 +1,9 @@
-export const CAR = { length: 4.5, width: 1.8, wheelbase: 2.7, rearOverhang: 0.9, centerOffset: 1.35, maxSteering: 32 * Math.PI / 180, maxSpeed: 2 / 3.6 };
+import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
+export const CAR = VEHICLE_MODELS.sedan;
 export const STEP = 1 / 60;
 export type Point = { x: number; y: number };
 export type Rect = Point & { length: number; width: number; heading: number; id?: string };
-export type Vehicle = Point & { heading: number; speed: number; steering: number; gear: 'D' | 'R' };
+export type Vehicle = Point & { heading: number; speed: number; steering: number; gear: 'D' | 'R'; modelId: VehicleModelId };
 export type Input = { drive: boolean; brake: boolean; left: boolean; right: boolean; center: boolean; steeringTarget?: number };
 export const emptyInput = (): Input => ({ drive: false, brake: false, left: false, right: false, center: false });
 export type Boundary = Rect & { id: string; entry?: boolean };
@@ -15,7 +16,7 @@ export type Scenario = {
 
 export function normalizeAngle(a: number) { return Math.atan2(Math.sin(a), Math.cos(a)); }
 export function approach(value: number, target: number, amount: number) { return value < target ? Math.min(value + amount, target) : Math.max(value - amount, target); }
-export function carRect(v: Vehicle): Rect { return { x: v.x + CAR.centerOffset * Math.cos(v.heading), y: v.y + CAR.centerOffset * Math.sin(v.heading), length: CAR.length, width: CAR.width, heading: v.heading }; }
+export function carRect(v: Vehicle): Rect { const spec=getVehicleSpec(v.modelId);return { x: v.x + spec.centerOffset * Math.cos(v.heading), y: v.y + spec.centerOffset * Math.sin(v.heading), length: spec.length, width: spec.width, heading: v.heading }; }
 export function corners(r: Rect): Point[] {
   const c = Math.cos(r.heading), s = Math.sin(r.heading);
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => ({ x: r.x + a * r.length / 2 * c - b * r.width / 2 * s, y: r.y + a * r.length / 2 * s + b * r.width / 2 * c }));
@@ -47,14 +48,15 @@ export function isInside(body: Rect, target: Rect, margin=0.05) {
 }
 export function integrate(v: Vehicle, input: Input, dt: number): Vehicle {
   const next={...v};
+  const spec=getVehicleSpec(v.modelId);
   const steeringRate=Math.PI/3;
   if(input.center) next.steering=approach(v.steering,0,steeringRate*dt);
-  else if(input.left!==input.right) next.steering=Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,v.steering+(input.left?1:-1)*steeringRate*dt));
-  else if(!input.left&&!input.right&&typeof input.steeringTarget==='number'&&Number.isFinite(input.steeringTarget)) next.steering=approach(v.steering,Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,input.steeringTarget)),steeringRate*dt);
-  const target=input.drive && !input.brake ? (v.gear==='D'?1:-1)*CAR.maxSpeed : 0;
+  else if(input.left!==input.right) next.steering=Math.max(-spec.maxSteering,Math.min(spec.maxSteering,v.steering+(input.left?1:-1)*steeringRate*dt));
+  else if(!input.left&&!input.right&&typeof input.steeringTarget==='number'&&Number.isFinite(input.steeringTarget)) next.steering=approach(v.steering,Math.max(-spec.maxSteering,Math.min(spec.maxSteering,input.steeringTarget)),steeringRate*dt);
+  const target=input.drive && !input.brake ? (v.gear==='D'?1:-1)*spec.maxSpeed : 0;
   next.speed=approach(v.speed,target,(input.brake?3:input.drive?0.6:2)*dt);
   const speed=(v.speed+next.speed)/2;
-  const omega=speed/CAR.wheelbase*Math.tan((v.steering+next.steering)/2);
+  const omega=speed/spec.wheelbase*Math.tan((v.steering+next.steering)/2);
   next.x+=speed*Math.cos(v.heading+omega*dt/2)*dt;
   next.y+=speed*Math.sin(v.heading+omega*dt/2)*dt;
   next.heading=normalizeAngle(v.heading+omega*dt);
@@ -68,9 +70,9 @@ export class Simulation {
   blocked=false; collisionVisible=false; lines=new Set<string>();
   private contacts=new Set<string>();
   private priorPhase: 'ready'|'running'='ready';
-  constructor(public scenario: Scenario) { this.vehicle={...scenario.spawn,gear:'R',speed:0,steering:0}; }
+  constructor(public scenario: Scenario,public readonly modelId:VehicleModelId=DEFAULT_VEHICLE) { this.vehicle={...scenario.spawn,modelId,gear:'R',speed:0,steering:0}; }
   reset() {
-    this.vehicle={...this.scenario.spawn,gear:'R',speed:0,steering:0};
+    this.vehicle={...this.scenario.spawn,modelId:this.modelId,gear:'R',speed:0,steering:0};
     this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.hold=0;
     this.contacts.clear();this.lines.clear();this.blocked=false;this.collisionVisible=false;
   }

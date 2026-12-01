@@ -1,7 +1,9 @@
-import { CAR, carRect, intersects, type Obstacle, type Point, type Vehicle } from './simulation';
+import { carRect, intersects, type Obstacle, type Point, type Vehicle } from './simulation';
+import { getVehicleSpec } from './vehicles';
 
-export const GUIDE_DISTANCE = 3;
-export const GUIDE_MARKERS = [0.5, 1, 2, 3] as const;
+export const GUIDE_DISTANCE = 5;
+export const GUIDE_MARKERS = [0.5, 1, 2, 3, 4, 5] as const;
+const GUIDE_STEP = .05;
 export type GuideSample = { distance: number; vehicle: Vehicle; left: Point; right: Point };
 export type GuidePrediction = {
   samples: GuideSample[];
@@ -12,7 +14,7 @@ export type GuidePrediction = {
 // Exact constant-curvature solution of the same rear-axle model used for driving.
 export function predictVehicle(vehicle: Vehicle, distance: number): Vehicle {
   const signedDistance = distance * (vehicle.gear === 'D' ? 1 : -1);
-  const curvature = Math.tan(vehicle.steering) / CAR.wheelbase;
+  const curvature = Math.tan(vehicle.steering) / getVehicleSpec(vehicle.modelId).wheelbase;
   const heading = vehicle.heading + curvature * signedDistance;
   if (Math.abs(curvature) < 1e-8) {
     return { ...vehicle, x: vehicle.x + signedDistance * Math.cos(vehicle.heading), y: vehicle.y + signedDistance * Math.sin(vehicle.heading), heading };
@@ -27,21 +29,22 @@ export function predictVehicle(vehicle: Vehicle, distance: number): Vehicle {
 
 function sample(vehicle: Vehicle, distance: number): GuideSample {
   const pose = predictVehicle(vehicle, distance);
+  const spec = getVehicleSpec(vehicle.modelId);
   const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
-  const leadingEdge = vehicle.gear === 'D' ? CAR.length - CAR.rearOverhang : -CAR.rearOverhang;
+  const leadingEdge = vehicle.gear === 'D' ? spec.length - spec.rearOverhang : -spec.rearOverhang;
   const center = { x: pose.x + leadingEdge * c, y: pose.y + leadingEdge * s };
   return {
     distance, vehicle: pose,
-    left: { x: center.x - CAR.width / 2 * s, y: center.y + CAR.width / 2 * c },
-    right: { x: center.x + CAR.width / 2 * s, y: center.y - CAR.width / 2 * c },
+    left: { x: center.x - spec.width / 2 * s, y: center.y + spec.width / 2 * c },
+    right: { x: center.x + spec.width / 2 * s, y: center.y - spec.width / 2 * c },
   };
 }
 
 export function predictGuides(vehicle: Vehicle, obstacles: readonly Obstacle[] = []): GuidePrediction {
   const samples: GuideSample[] = [];
   let collision: GuidePrediction['collision'];
-  for (let i = 0; i <= 60; i++) {
-    const next = sample(vehicle, i * GUIDE_DISTANCE / 60);
+  for (let i = 0; i <= Math.round(GUIDE_DISTANCE / GUIDE_STEP); i++) {
+    const next = sample(vehicle, i * GUIDE_STEP);
     samples.push(next);
     const hit = obstacles.find(obstacle => intersects(carRect(next.vehicle), obstacle));
     if (hit) { collision = { distance: next.distance, obstacleId: hit.id, vehicle: next.vehicle }; break; }

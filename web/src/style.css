@@ -273,3 +273,29 @@
   .workspace[data-guides="on"] .feedback {max-width:48%; padding:8px 10px;}
   .workspace[data-guides="on"] .feedback strong {font-size:11px;}
 }
+
+/* Vehicle and sound controls remain available before and during practice. */
+.brand-symbol {background:none; border:0; padding:0; overflow:hidden;}
+.brand-symbol img {display:block; width:100%; height:100%;}
+.header-actions {display:flex; align-items:center; gap:17px;}
+.vehicle-picker {display:flex; align-items:center; gap:9px; color:#9eaf8f; font-size:12px;}
+.vehicle-picker select {max-width:224px; min-height:40px; border:1px solid #4d6244; border-radius:8px; padding:7px 10px; color:#dfe9ce; background:#253329; font:inherit; cursor:pointer;}
+.sound-toggle {white-space:nowrap;}
+.sound-toggle.muted {color:#829078;}
+.sound-toggle.muted .icon {opacity:.45;}
+.audio-help {padding:10px 14px 14px; border:1px solid #4c6040; border-radius:8px; margin-top:15px;}
+.audio-help p {font-size:12px; margin:0 0 10px;}
+.audio-help .quiet-button {font-size:13px; color:#d8eb93;}
+#audio-message {display:block; color:#a8be8d; font-size:12px; margin-top:7px;}
+@media(min-width:1001px) and (max-width:1450px){.header-center{display:none;}}
+@media(max-width:760px){
+  .header-actions {gap:9px;}
+  .vehicle-picker {gap:0;}
+  .vehicle-picker>span,.header-actions .quiet-button>span {display:none;}
+  .vehicle-picker select {max-width:98px; min-height:36px; padding:5px 6px; font-size:11px;}
+  .header-actions .quiet-button {padding:5px; min-width:32px; min-height:36px;}
+  .brand {gap:8px; font-size:18px;}
+  .brand small {font-size:6px; letter-spacing:1px;}
+  .brand-symbol {width:35px; height:35px;}
+}
+@media(max-width:380px){.app-header{padding:0 12px;}.header-actions{gap:5px;}.brand small{display:none;}.vehicle-picker select{max-width:82px;}}

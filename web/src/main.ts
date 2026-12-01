@@ -1,12 +1,14 @@
 import './style.css';
 import { CAR, STEP, Simulation, normalizeAngle, type Input, type Scenario } from './simulation';
-import { scenarios } from './scenarios';
+import { scenarios, scenarioForVehicle } from './scenarios';
+import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
+import { ProximityAudio } from './proximity-audio';
 import { ParkingRenderer, type ViewMode } from './renderer';
 import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } from './steering';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
-  parking:svg('<path d="M6 20V4h7a5 5 0 0 1 0 10H6"/><path d="M13 14l5 6M3 20h7"/>'),
+  sound:svg('<path d="m11 5-5 4H3v6h3l5 4V5ZM15 8a6 6 0 0 1 0 8M18 5a10 10 0 0 1 0 14"/>'),
   back:svg('<path d="m14 6-6 6 6 6M8 12h12"/>'),
   reset:svg('<path d="M3 10a9 9 0 1 1 1.5 7M3 4v6h6"/>'),
   help:svg('<circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 0 1 5 .5c0 1.5-2.5 2-2.5 3.5M12 17h.01"/>'),
@@ -29,9 +31,9 @@ const steeringWheel=`<svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><
 
 document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
   <header class="app-header">
-    <button class="brand" data-action="home" aria-label="慢慢停，返回项目选择"><span class="brand-symbol">${icons.parking}</span><span>慢慢停<small>PARKING PRACTICE</small></span></button>
+    <button class="brand" data-action="home" aria-label="慢慢停，返回项目选择"><span class="brand-symbol"><img src="/logo.svg" width="46" height="46" alt="" /></span><span>慢慢停<small>PARKING PRACTICE</small></span></button>
     <div class="header-center"><span class="header-line"></span>给车感一点练习的时间<span class="header-line"></span></div>
-    <button class="quiet-button" data-action="help">${icons.help}<span>操作指南</span></button>
+    <div class="header-actions"><label class="vehicle-picker"><span>车型</span><select id="vehicle-select" aria-label="选择车型，切换后重新练习">${Object.values(VEHICLE_MODELS).map(v=>`<option value="${v.id}" ${v.id===DEFAULT_VEHICLE?'selected':''}>${v.name} · ${v.length.toFixed(2)} × ${v.width.toFixed(2)} m</option>`).join('')}</select></label><button class="sound-toggle quiet-button" id="sound-toggle" data-action="sound" aria-label="接近提示音" aria-pressed="true" title="接近障碍提示音：开启">${icons.sound}<span id="sound-label">提示音开</span></button><button class="quiet-button help-button" data-action="help" aria-label="操作指南">${icons.help}<span>操作指南</span></button></div>
   </header>
   <main class="workspace" id="workspace" data-screen="home" data-guides="on">
     <aside class="welcome-panel" id="welcome">
@@ -41,7 +43,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
       <div class="scenario-options" aria-label="选择练习项目">
         ${Object.values(scenarios).map((s,i)=>`<button class="scenario-card ${i===0?'featured':''}" data-start="${s.id}">${diagram(i===0)}<span class="card-content"><span class="card-title">${s.title}</span><span class="card-description">${s.short}</span><span class="card-cta">开始练习 <span class="start-dot">${icons.play}</span></span></span></button>`).join('')}
       </div>
-      <div class="welcome-note">${icons.wheel}<div>屏幕方向盘与踏板，直接开练<small>支持鼠标、触屏和键盘</small></div></div>
+      <div class="welcome-note">${icons.wheel}<div>屏幕方向盘与踏板，直接开练<small id="vehicle-description">SUV · 长 4.90 m · 宽 1.95 m · 轴距 2.90 m</small></div></div>
       <p class="scope-note">练习空间感与动作顺序，实际驾驶仍需在教练指导下练习。</p>
     </aside>
     <aside class="practice-panel hidden" id="practice-panel">
@@ -56,7 +58,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
     </aside>
     <section class="scene-column" aria-label="停车练习区域">
       <div class="scene-toolbar">
-        <div class="scene-heading"><span class="field-dot"></span><span id="scene-label">侧方停车 · 场景预览</span><span class="preview-tag" id="preview-tag">3D PREVIEW</span></div>
+        <div class="scene-heading"><span class="field-dot"></span><span id="scene-label">侧方停车 · SUV 预览</span><span class="preview-tag" id="preview-tag">3D PREVIEW</span></div>
         <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><button class="guides-toggle practice-only active" data-action="guides" aria-label="预测辅助线" aria-pressed="true" title="切换预测辅助线（G）">${icons.guides}<span>辅助线</span></button><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
       </div>
       <div class="stage" id="stage" tabindex="0" aria-label="驾驶操作区域，W 行驶，A D 转向，C 回正，空格刹车">
@@ -80,7 +82,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
     </section>
   </main>
-  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；红、黄、绿横线分别标记行驶 0.5、1、2 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。车身完整入位、方向偏差不超过 5°，停稳 1 秒即可完成。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；最长预测 5 米，红、黄横线标记 0.5、1 米，绿线标记 2～5 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。车身完整入位、方向偏差不超过 5°，停稳 1 秒即可完成。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
 `;
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -88,7 +90,9 @@ const text=(id:string,value:string)=>{const node=el(id);if(node.textContent!==va
 const visible=(id:string,show:boolean)=>el(id).classList.toggle('hidden',!show);
 const formatTime=(time:number)=>`${Math.floor(time/60).toString().padStart(2,'0')}:${Math.floor(time%60).toString().padStart(2,'0')}`;
 let screen:'home'|'practice'='home';
-let current=scenarios['parallel-right'];let sim=new Simulation(current);
+let modelId:VehicleModelId=DEFAULT_VEHICLE;
+let current=scenarioForVehicle('parallel-right',modelId);let sim=new Simulation(current,modelId);
+const proximityAudio=new ProximityAudio();
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
 let centerRequested=false;let accumulator=0,last=0,lastHUD=0,toastTimer=0;
@@ -98,26 +102,26 @@ let steeringTarget:number|undefined;
 let wheelDrag:{pointerId:number;angle:number;steering:number}|undefined;
 const canDrive=()=>screen==='practice'&&(sim.phase==='ready'||sim.phase==='running');
 const inputs=():Input=>{const held=new Set([...pointers.values(),...buttonKeys]);return {drive:keys.has('KeyW')||keys.has('ArrowUp')||held.has('drive'),brake:keys.has('Space')||held.has('brake'),left:keys.has('KeyA')||keys.has('ArrowLeft')||held.has('left'),right:keys.has('KeyD')||keys.has('ArrowRight')||held.has('right'),center:centerRequested,steeringTarget};};
-function clearInputs(){keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
+function clearInputs(){proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
 function requestCenter(){if(!canDrive())return;steeringTarget=undefined;centerRequested=true;}
 function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
 function toggleGuides(){guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
 function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
 function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
 function showError(){clearInputs();if(screen==='practice')sim.pause();visible('error-overlay',true);}
-try {renderer=new ParkingRenderer(el('world'),showError);renderer.setScenario(current);setView('outside');}
+try {renderer=new ParkingRenderer(el('world'),showError);renderer.setScenario(current,modelId);setView('outside');}
 catch(error){console.error('3D scene initialization failed',error);showError();}
 function start(id:Scenario['id']) {
-  clearInputs();current=scenarios[id];sim=new Simulation(current);screen='practice';
+  clearInputs();current=scenarioForVehicle(id,modelId);sim=new Simulation(current,modelId);screen='practice';
   el('workspace').dataset.screen=screen;visible('welcome',false);visible('practice-panel',true);visible('preview-caption',false);visible('preview-tag',false);
-  text('exercise-title',current.title);text('exercise-english',current.english);text('exercise-description',current.description);text('scene-label',`${current.title} · 自由练习`);
+  text('exercise-title',current.title);text('exercise-english',current.english);text('exercise-description',current.description);text('scene-label',`${current.title} · ${getVehicleSpec(modelId).name}`);
   el('tips-list').innerHTML=current.tips.map(t=>`<li><strong>${t.title}</strong><p>${t.text}</p></li>`).join('');
   text('footer-note','拖动方向盘转向 · 按住踏板行驶 · 允许前进修正');
-  renderer?.setScenario(current);setView(preferredView);updateHUD();el('stage').focus({preventScroll:true});
+  renderer?.setScenario(current,modelId);setView(preferredView);updateHUD();el('stage').focus({preventScroll:true});
 }
 function home(){
   clearInputs();sim.reset();screen='home';el('workspace').dataset.screen=screen;visible('welcome',true);visible('practice-panel',false);visible('preview-caption',true);visible('preview-tag',true);visible('overlay',false);
-  current=scenarios['parallel-right'];sim=new Simulation(current);renderer?.setScenario(current);setView('outside');text('scene-label','侧方停车 · 场景预览');text('footer-note','先选一个项目，开始今天的练习');
+  current=scenarioForVehicle('parallel-right',modelId);sim=new Simulation(current,modelId);renderer?.setScenario(current,modelId);setView('outside');text('scene-label',`侧方停车 · ${getVehicleSpec(modelId).name} 预览`);text('footer-note','先选一个项目，开始今天的练习');
 }
 function reset(){clearInputs();sim.reset();updateHUD();el('stage').focus({preventScroll:true});}
 function pause(){if(screen!=='practice')return;clearInputs();sim.pause();updateHUD();}
@@ -127,6 +131,8 @@ function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
   else if(name==='guides')toggleGuides();
+  else if(name==='sound'){proximityAudio.setEnabled(!proximityAudio.enabled);if(proximityAudio.enabled)void proximityAudio.unlock().then(updateAudioUI);updateAudioUI();}
+  else if(name==='audition'){if(!proximityAudio.enabled){text('audio-message','请先打开提示音');return;}void proximityAudio.audition().then(()=>{updateAudioUI();text('audio-message',proximityAudio.state==='running'?'已播放两声提示音':'当前浏览器无法播放提示音');});}
   else if(name==='help'){pause();el<HTMLDialogElement>('help-dialog').showModal();}
   else if(name==='close-help')el<HTMLDialogElement>('help-dialog').close();
   else if(name==='tips'){const list=el('tips-list');list.classList.toggle('hidden');const button=document.querySelector<HTMLButtonElement>('[data-action="tips"]')!;button.textContent=list.classList.contains('hidden')?'展开':'收起';button.setAttribute('aria-expanded',String(!list.classList.contains('hidden')));}
@@ -134,6 +140,7 @@ function action(name:string){
 }
 document.addEventListener('click',event=>{
   const target=(event.target as HTMLElement).closest<HTMLButtonElement>('button');if(!target)return;
+  if(target.dataset.start)void proximityAudio.unlock().then(updateAudioUI);
   if(target.dataset.start)start(target.dataset.start as Scenario['id']);
   else if(target.dataset.view){setView(target.dataset.view as ViewMode);if(screen==='practice')el('stage').focus({preventScroll:true});}
   else if(target.dataset.gear){gear(target.dataset.gear as 'D'|'R');el('stage').focus({preventScroll:true});}
@@ -146,12 +153,12 @@ document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{
   const release=(event:PointerEvent)=>{pointers.delete(event.pointerId);button.classList.remove('is-held');};
   button.addEventListener('pointerdown',event=>{
     if(!canDrive()||(event.pointerType==='mouse'&&event.button!==0))return;
-    event.preventDefault();button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,hold);button.classList.add('is-held');startTurning();el('stage').focus({preventScroll:true});
+    event.preventDefault();void proximityAudio.unlock().then(updateAudioUI);button.setPointerCapture(event.pointerId);pointers.set(event.pointerId,hold);button.classList.add('is-held');startTurning();el('stage').focus({preventScroll:true});
   });
   button.addEventListener('pointerup',release);button.addEventListener('pointercancel',release);button.addEventListener('lostpointercapture',release);
   button.addEventListener('pointermove',event=>{const r=button.getBoundingClientRect();if(event.clientX<r.left||event.clientX>r.right||event.clientY<r.top||event.clientY>r.bottom)release(event);});
   button.addEventListener('contextmenu',event=>event.preventDefault());
-  button.addEventListener('keydown',event=>{if(!['Space','Enter'].includes(event.code))return;event.preventDefault();if(!canDrive()||event.repeat)return;buttonKeys.add(hold);button.classList.add('is-held');startTurning();});
+  button.addEventListener('keydown',event=>{if(!['Space','Enter'].includes(event.code))return;event.preventDefault();if(!canDrive()||event.repeat)return;void proximityAudio.unlock().then(updateAudioUI);buttonKeys.add(hold);button.classList.add('is-held');startTurning();});
   button.addEventListener('keyup',event=>{if(['Space','Enter'].includes(event.code)){event.preventDefault();buttonKeys.delete(hold);button.classList.remove('is-held');}});
   button.addEventListener('blur',()=>{buttonKeys.delete(hold);button.classList.remove('is-held');});
 });
@@ -169,6 +176,7 @@ document.addEventListener('keydown',event=>{
   if((event.target as HTMLElement).closest('button,input,textarea,select'))return;
   if(drivingKeys.has(event.code)||['KeyC','KeyV','KeyG','KeyT','Digit1','Digit2','Escape'].includes(event.code))event.preventDefault();else return;
   if(event.repeat)return;
+  void proximityAudio.unlock().then(updateAudioUI);
   if(event.code==='Escape'){sim.phase==='paused'?resume():pause();return;}
   if(event.code==='KeyV'){setView(renderer?.view==='top'?'outside':'top');return;}
   if(event.code==='KeyG'){toggleGuides();return;}
@@ -179,8 +187,22 @@ document.addEventListener('keydown',event=>{
   else{keys.add(event.code);if(['KeyA','KeyD','ArrowLeft','ArrowRight'].includes(event.code)){centerRequested=false;steeringTarget=undefined;}}
 });
 document.addEventListener('keyup',event=>keys.delete(event.code));
-window.addEventListener('blur',()=>{if(screen==='practice')pause();else clearInputs();});
-document.addEventListener('visibilitychange',()=>{if(document.hidden)pause();});
+window.addEventListener('blur',()=>{proximityAudio.stop();if(screen==='practice')pause();else clearInputs();});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){proximityAudio.stop();pause();}});
+el<HTMLSelectElement>('vehicle-select').addEventListener('change',event=>{
+  const value=(event.target as HTMLSelectElement).value;if(value!=='suv'&&value!=='sedan')return;
+  modelId=value;const spec=getVehicleSpec(modelId);
+  text('vehicle-description',`${spec.name} · 长 ${spec.length.toFixed(2)} m · 宽 ${spec.width.toFixed(2)} m · 轴距 ${spec.wheelbase.toFixed(2)} m`);
+  if(screen==='practice'){start(current.id);toast(`已切换${spec.name}，本次练习重新开始`);}else home();
+});
+function updateAudioUI(){
+  const button=el<HTMLButtonElement>('sound-toggle'),available=proximityAudio.state!=='unavailable';
+  button.setAttribute('aria-pressed',String(proximityAudio.enabled&&available));button.classList.toggle('muted',!proximityAudio.enabled||!available);
+  button.title=available?`接近障碍提示音：${proximityAudio.enabled?'开启':'静音'}`:'当前浏览器不支持提示音';
+  button.dataset.audioState=proximityAudio.state;button.dataset.beepCount=String(proximityAudio.beepCount);
+  text('sound-label',!available?'声音不可用':proximityAudio.enabled?'提示音开':'已静音');
+}
+updateAudioUI();
 function updateHUD(){
   if(screen!=='practice')return;
   const v=sim.vehicle,f=sim.feedback,nearest=sim.nearest;
@@ -210,8 +232,9 @@ function frame(now:number){
     accumulator=Math.min(accumulator+dt,STEP*5);
     while(accumulator>=STEP){sim.step(inputs());if(Math.abs(sim.vehicle.steering)<1e-8)centerRequested=false;accumulator-=STEP;}
   }else accumulator=0;
+  proximityAudio.update(sim.nearest.distance,screen==='practice'&&!document.hidden&&sim.phase==='running'&&(Math.abs(sim.vehicle.speed)>.02||sim.collisionVisible));
   renderer?.render(sim.vehicle,screen==='practice'?sim:undefined);
-  if(now-lastHUD>100){lastHUD=now;updateHUD();}
+  if(now-lastHUD>100){lastHUD=now;updateHUD();updateAudioUI();}
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
