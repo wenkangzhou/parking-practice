@@ -2,6 +2,7 @@ import './style.css';
 import { CAR, STEP, Simulation, normalizeAngle, type Input, type Scenario } from './simulation';
 import { scenarios } from './scenarios';
 import { ParkingRenderer, type ViewMode } from './renderer';
+import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } from './steering';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -21,6 +22,7 @@ const icons={
   right:svg('<path d="m15 6 6 6-6 6M21 12H3"/>'),
   target:svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
   brake:svg('<circle cx="12" cy="12" r="6"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M9 12h6"/>'),
+  guides:svg('<path d="M6 20c0-7 1-12 4-16M18 20c0-7-1-12-4-16M6 17h12M7 12h10M8 7h8"/>'),
 };
 const diagram=(parallel:boolean)=>`<svg class="scenario-diagram" viewBox="0 0 100 72" fill="none" aria-hidden="true"><path d="${parallel?'M10 24v39h80V24M33 24v39M67 24v39':'M10 18v45h80V18M33 18v45M67 18v45'}" stroke="#76867a" stroke-width="1.5"/><rect x="${parallel?'37':'39'}" y="${parallel?'33':'27'}" width="${parallel?'26':'22'}" height="${parallel?'18':'31'}" rx="4" fill="#d7eb98"/><path d="${parallel?'M51 28c0-15 23-15 33-15':'M50 23c0-12 18-13 34-13'}" stroke="#d7eb98" stroke-width="1.5" stroke-dasharray="3 3"/><rect x="14" y="32" width="15" height="25" rx="3" fill="#65766a"/><rect x="72" y="32" width="14" height="25" rx="3" fill="#65766a"/></svg>`;
 const steeringWheel=`<svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><defs><linearGradient id="wheel-rim" x1="30" y1="18" x2="170" y2="185" gradientUnits="userSpaceOnUse"><stop stop-color="#687269"/><stop offset=".25" stop-color="#252e29"/><stop offset=".7" stop-color="#101713"/><stop offset="1" stop-color="#535e53"/></linearGradient><linearGradient id="wheel-metal" x1="100" y1="72" x2="100" y2="160" gradientUnits="userSpaceOnUse"><stop stop-color="#adb6a2"/><stop offset=".45" stop-color="#5e6e5b"/><stop offset="1" stop-color="#303d32"/></linearGradient></defs><circle cx="100" cy="100" r="83" fill="#131d17" stroke="#0b110d" stroke-width="25"/><circle cx="100" cy="100" r="81" stroke="url(#wheel-rim)" stroke-width="21"/><circle cx="100" cy="100" r="68" stroke="#768471" stroke-opacity=".35" stroke-width="2"/><path d="m23 76 57 11 9 23-65-13Zm154 0-57 11-9 23 65-13ZM87 119h26l-4 64H91Z" fill="url(#wheel-metal)" stroke="#243229" stroke-width="2"/><circle cx="100" cy="100" r="33" fill="#28372b" stroke="#0d160f" stroke-width="4"/><circle cx="100" cy="100" r="27" stroke="#728263"/><path d="M95 112V87h9a7 7 0 0 1 0 14h-9" stroke="#d8eb93" stroke-width="3" stroke-linecap="round"/><rect x="96" y="9" width="8" height="22" rx="3" fill="#d8eb93"/><path d="M39 47a79 79 0 0 1 39-24" stroke="#c8d0b8" stroke-opacity=".24" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -31,7 +33,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
     <div class="header-center"><span class="header-line"></span>给车感一点练习的时间<span class="header-line"></span></div>
     <button class="quiet-button" data-action="help">${icons.help}<span>操作指南</span></button>
   </header>
-  <main class="workspace" id="workspace" data-screen="home">
+  <main class="workspace" id="workspace" data-screen="home" data-guides="on">
     <aside class="welcome-panel" id="welcome">
       <div class="eyebrow"><span class="tiny-square"></span>你的在线停车练习场</div>
       <h1>把每一把，<br><em>都停好。</em></h1>
@@ -55,7 +57,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
     <section class="scene-column" aria-label="停车练习区域">
       <div class="scene-toolbar">
         <div class="scene-heading"><span class="field-dot"></span><span id="scene-label">侧方停车 · 场景预览</span><span class="preview-tag" id="preview-tag">3D PREVIEW</span></div>
-        <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
+        <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><button class="guides-toggle practice-only active" data-action="guides" aria-label="预测辅助线" aria-pressed="true" title="切换预测辅助线（G）">${icons.guides}<span>辅助线</span></button><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
       </div>
       <div class="stage" id="stage" tabindex="0" aria-label="驾驶操作区域，W 行驶，A D 转向，C 回正，空格刹车">
         <div id="world"></div>
@@ -70,15 +72,15 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="stage-overlay hidden" id="error-overlay"><section class="overlay-card"><div class="overlay-symbol">${icons.outside}</div><h2>暂时无法打开 3D 场景</h2><p>请使用支持 WebGL 2 的桌面浏览器，并开启硬件加速后重试。</p><button class="primary-button" data-action="retry">重新加载</button></section></div>
       </div>
       <section class="control-deck practice-only" aria-label="虚拟驾驶控制台">
-        <div class="deck-heading"><strong>${icons.wheel}虚拟驾驶控制台</strong><span>拖动方向盘 · 按住踏板行驶 · 松开减速</span></div>
+        <div class="deck-heading"><strong>${icons.wheel}虚拟驾驶控制台</strong><span id="guide-status" role="status">R 倒车 · 黄线预测，白虚线回正</span></div>
         <div class="gear-control"><span class="control-label">挡位选择</span><div class="gear-buttons"><button data-gear="D" title="前进挡（1）" aria-label="切换前进挡"><span class="gear-letter">D</span><small>前进 <kbd>1</kbd></small><i class="gear-light" aria-hidden="true"></i></button><button data-gear="R" class="selected" title="倒车挡（2）" aria-label="切换倒车挡"><span class="gear-letter">R</span><small>倒车 <kbd>2</kbd></small><i class="gear-light" aria-hidden="true"></i></button></div><span class="gear-note">停稳后换挡</span></div>
-        <div class="steering-control"><div class="wheel-display"><div class="steering-wheel" id="steering-wheel" role="slider" tabindex="0" aria-label="虚拟方向盘，拖动转向" aria-orientation="horizontal" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="方向已回正" aria-describedby="steering-hint"><span class="wheel-indicator" id="wheel-indicator">${steeringWheel}</span></div><span class="control-label" id="steering-label">方向已回正</span></div><div class="steering-buttons-wrap"><span id="steering-hint" class="steering-hint">拖动方向盘，或按住按钮转向</span><div class="steer-buttons"><button class="hold-button" data-hold="left" aria-label="按住向左转向">${icons.wheel}<strong>左转</strong><kbd>A</kbd></button><button class="center-button" data-action="center" aria-label="方向回正">${icons.reset}<strong>回正</strong><kbd>C</kbd></button><button class="hold-button" data-hold="right" aria-label="按住向右转向">${icons.wheel}<strong>右转</strong><kbd>D</kbd></button></div></div></div>
+        <div class="steering-control"><div class="wheel-display"><div class="steering-wheel" id="steering-wheel" role="slider" tabindex="0" aria-label="虚拟方向盘，拖动转向" aria-orientation="horizontal" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="方向已回正" aria-describedby="steering-hint"><span class="wheel-indicator" id="wheel-indicator">${steeringWheel}</span></div><span class="control-label" id="steering-label">方向已回正</span></div><div class="steering-buttons-wrap"><span id="steering-hint" class="steering-hint">半圈 180°，一圈 360°，打满 540°；均从回正位置算起，重复点击不累加。</span><div class="steer-buttons"><button class="hold-button" data-hold="left" aria-label="按住向左转向">${icons.wheel}<strong>左转</strong><kbd>A</kbd></button><button class="center-button" data-action="center" aria-label="方向回正">${icons.reset}<strong>回正</strong><kbd>C</kbd></button><button class="hold-button" data-hold="right" aria-label="按住向右转向">${icons.wheel}<strong>右转</strong><kbd>D</kbd></button></div><div class="steering-presets" role="group" aria-label="从回正设置方向盘角度">${[1,-1].flatMap(side=>STEERING_PRESETS.map(p=>`<button data-steering="${side*p.degrees}" aria-label="${side===1?'左':'右'}${p.label}" aria-pressed="false" title="从回正位置向${side===1?'左':'右'}转 ${p.degrees}°"><span>${side===1?'左':'右'}</span>${p.label}</button>`)).join('')}</div></div></div>
         <div class="pedal-control"><button class="brake-button hold-button" data-hold="brake" aria-label="按住刹车"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>刹车</strong><span class="pedal-note">按住制动 <kbd>空格</kbd></span></button><button class="drive-button hold-button" data-hold="drive" aria-label="按住行驶"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong id="drive-label">倒车</strong><span class="pedal-note">按住行驶 <kbd>W</kbd></span></button></div>
       </section>
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
     </section>
   </main>
-  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">松开方向盘或转向按钮后保留角度，点击“回正”回到中间。请停稳后换挡，换挡后重新按下行驶踏板。键盘也可以操作。</div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。车身完整入位、方向偏差不超过 5°，停稳 1 秒即可完成。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；红、黄、绿横线分别标记行驶 0.5、1、2 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。车身完整入位、方向偏差不超过 5°，停稳 1 秒即可完成。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
 `;
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -88,6 +90,7 @@ const formatTime=(time:number)=>`${Math.floor(time/60).toString().padStart(2,'0'
 let screen:'home'|'practice'='home';
 let current=scenarios['parallel-right'];let sim=new Simulation(current);
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
+let guidesEnabled=true;
 let centerRequested=false;let accumulator=0,last=0,lastHUD=0,toastTimer=0;
 type HoldAction='drive'|'brake'|'left'|'right';
 const keys=new Set<string>(),pointers=new Map<number,HoldAction>(),buttonKeys=new Set<HoldAction>();
@@ -97,6 +100,8 @@ const canDrive=()=>screen==='practice'&&(sim.phase==='ready'||sim.phase==='runni
 const inputs=():Input=>{const held=new Set([...pointers.values(),...buttonKeys]);return {drive:keys.has('KeyW')||keys.has('ArrowUp')||held.has('drive'),brake:keys.has('Space')||held.has('brake'),left:keys.has('KeyA')||keys.has('ArrowLeft')||held.has('left'),right:keys.has('KeyD')||keys.has('ArrowRight')||held.has('right'),center:centerRequested,steeringTarget};};
 function clearInputs(){keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
 function requestCenter(){if(!canDrive())return;steeringTarget=undefined;centerRequested=true;}
+function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
+function toggleGuides(){guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
 function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
 function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
 function showError(){clearInputs();if(screen==='practice')sim.pause();visible('error-overlay',true);}
@@ -121,6 +126,7 @@ function gear(value:'D'|'R'){if(!sim.setGear(value))toast('请先停车，再切
 function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
+  else if(name==='guides')toggleGuides();
   else if(name==='help'){pause();el<HTMLDialogElement>('help-dialog').showModal();}
   else if(name==='close-help')el<HTMLDialogElement>('help-dialog').close();
   else if(name==='tips'){const list=el('tips-list');list.classList.toggle('hidden');const button=document.querySelector<HTMLButtonElement>('[data-action="tips"]')!;button.textContent=list.classList.contains('hidden')?'展开':'收起';button.setAttribute('aria-expanded',String(!list.classList.contains('hidden')));}
@@ -131,6 +137,7 @@ document.addEventListener('click',event=>{
   if(target.dataset.start)start(target.dataset.start as Scenario['id']);
   else if(target.dataset.view){setView(target.dataset.view as ViewMode);if(screen==='practice')el('stage').focus({preventScroll:true});}
   else if(target.dataset.gear){gear(target.dataset.gear as 'D'|'R');el('stage').focus({preventScroll:true});}
+  else if(target.dataset.steering)setPreset(Number(target.dataset.steering));
   else if(target.dataset.action)action(target.dataset.action);
 });
 document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{
@@ -151,7 +158,7 @@ document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{
 const wheel=el('steering-wheel');
 const pointerAngle=(event:PointerEvent)=>{const r=wheel.getBoundingClientRect();return Math.atan2(event.clientY-r.top-r.height/2,event.clientX-r.left-r.width/2);};
 wheel.addEventListener('pointerdown',event=>{if(!canDrive()||wheelDrag||(event.pointerType==='mouse'&&event.button!==0))return;event.preventDefault();wheel.setPointerCapture(event.pointerId);centerRequested=false;steeringTarget=sim.vehicle.steering;wheelDrag={pointerId:event.pointerId,angle:pointerAngle(event),steering:sim.vehicle.steering};wheel.classList.add('is-dragging');wheel.focus({preventScroll:true});});
-wheel.addEventListener('pointermove',event=>{if(!wheelDrag||wheelDrag.pointerId!==event.pointerId)return;const angle=pointerAngle(event),delta=normalizeAngle(angle-wheelDrag.angle);steeringTarget=Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,wheelDrag.steering-delta/(140*Math.PI/180)*CAR.maxSteering));wheelDrag.angle=angle;wheelDrag.steering=steeringTarget;});
+wheel.addEventListener('pointermove',event=>{if(!wheelDrag||wheelDrag.pointerId!==event.pointerId)return;const angle=pointerAngle(event),delta=normalizeAngle(angle-wheelDrag.angle);steeringTarget=Math.max(-CAR.maxSteering,Math.min(CAR.maxSteering,wheelDrag.steering-wheelToSteering(delta*180/Math.PI)));wheelDrag.angle=angle;wheelDrag.steering=steeringTarget;});
 const releaseWheel=(event:PointerEvent)=>{if(wheelDrag?.pointerId===event.pointerId){wheelDrag=undefined;wheel.classList.remove('is-dragging');}};
 wheel.addEventListener('pointerup',releaseWheel);wheel.addEventListener('pointercancel',releaseWheel);wheel.addEventListener('lostpointercapture',releaseWheel);
 wheel.addEventListener('contextmenu',event=>event.preventDefault());
@@ -160,10 +167,11 @@ const drivingKeys=new Set(['KeyW','KeyA','KeyD','ArrowUp','ArrowLeft','ArrowRigh
 document.addEventListener('keydown',event=>{
   if(screen!=='practice'||el<HTMLDialogElement>('help-dialog').open)return;
   if((event.target as HTMLElement).closest('button,input,textarea,select'))return;
-  if(drivingKeys.has(event.code)||['KeyC','KeyV','KeyT','Digit1','Digit2','Escape'].includes(event.code))event.preventDefault();else return;
+  if(drivingKeys.has(event.code)||['KeyC','KeyV','KeyG','KeyT','Digit1','Digit2','Escape'].includes(event.code))event.preventDefault();else return;
   if(event.repeat)return;
   if(event.code==='Escape'){sim.phase==='paused'?resume():pause();return;}
   if(event.code==='KeyV'){setView(renderer?.view==='top'?'outside':'top');return;}
+  if(event.code==='KeyG'){toggleGuides();return;}
   if(event.code==='KeyT'){reset();return;}
   if(sim.phase==='paused'||sim.phase==='completed')return;
   if(event.code==='Digit1'){gear('D');return;}if(event.code==='Digit2'){gear('R');return;}
@@ -181,8 +189,13 @@ function updateHUD(){
   text('angle',`${Math.round(sim.angleError*180/Math.PI)}°`);text('time',formatTime(sim.elapsed));text('collision-count',String(sim.collisions));text('crossing-count',String(sim.crossings));
   text('feedback-title',f.title);text('feedback-detail',f.detail);el('feedback').dataset.kind=f.kind;
   const percent=Math.round(v.steering/CAR.maxSteering*100);
-  text('steering-label',Math.abs(percent)<1?'方向已回正':`向${percent>0?'左':'右'} ${Math.abs(percent)}%`);
-  el('wheel-indicator').style.transform=`rotate(${-percent*1.4}deg)`;text('drive-label',v.gear==='R'?'倒车':'前进');
+  text('steering-label',describeSteering(v.steering));
+  const wheelDegrees=steeringToWheel(v.steering);
+  el('wheel-indicator').style.transform=`rotate(${-wheelDegrees}deg)`;text('drive-label',v.gear==='R'?'倒车':'前进');
+  document.querySelectorAll<HTMLButtonElement>('[data-steering]').forEach(button=>{const active=Math.abs(wheelDegrees-Number(button.dataset.steering))<1;button.classList.toggle('selected',active);button.setAttribute('aria-pressed',String(active));});
+  const collision=guidesEnabled?renderer?.guidePrediction?.collision:undefined;
+  text('guide-status',guidesEnabled?(collision?`预计${v.gear==='R'?'后退':'前进'} ${collision.distance.toFixed(1)} m 触碰障碍`:`${v.gear} ${v.gear==='R'?'倒车':'前进'} · 黄线预测，白虚线回正`):'辅助线关闭 · 拖动方向盘转向');
+  el('guide-status').dataset.risk=String(!!collision);
   wheel.setAttribute('aria-valuenow',String(-percent));wheel.setAttribute('aria-valuetext',el('steering-label').textContent!);
   const activeInputs=inputs();document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{const pressed=activeInputs[button.dataset.hold as HoldAction];button.classList.toggle('is-held',pressed);button.setAttribute('aria-pressed',String(pressed));});
   document.querySelectorAll<HTMLButtonElement>('[data-gear]').forEach(button=>{button.classList.toggle('selected',button.dataset.gear===v.gear);button.setAttribute('aria-pressed',String(button.dataset.gear===v.gear));});

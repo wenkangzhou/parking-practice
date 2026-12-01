@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { CAR, carRect, corners, type Rect, type Scenario, type Simulation, type Vehicle } from './simulation';
+import { ParkingGuides } from './guides-renderer';
 
 export type ViewMode='top'|'outside';
 const asphalt=()=>{
@@ -58,6 +59,8 @@ export class ParkingRenderer {
   private lastSignature='';
   private proximityOutline?:THREE.LineLoop;
   private proximityId='';
+  private guides:ParkingGuides;
+  private guidesEnabled=true;
   constructor(private container:HTMLElement,private onLost:()=>void) {
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -70,6 +73,7 @@ export class ParkingRenderer {
     const light=new THREE.DirectionalLight('#fff6dd',3);light.position.set(-7,17,10);light.castShadow=true;
     light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-21,right:21,top:21,bottom:-21,near:.1,far:65});light.shadow.bias=-.0005;light.shadow.normalBias=.03;this.scene.add(light);
     this.scene.add(this.world);this.activeCar=vehicleModel('#d8eb93',true);
+    this.guides=new ParkingGuides(container);this.scene.add(this.guides.group);
     this.top.up.set(0,0,-1);
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
@@ -81,7 +85,7 @@ export class ParkingRenderer {
     this.proximityOutline=undefined;this.proximityId='';
   }
   setScenario(s:Scenario) {
-    this.clearWorld();this.scenario=s;
+    this.clearWorld();this.scenario=s;this.guides.reset();
     const v=s.view,cx=(v.minX+v.maxX)/2,cy=(v.minY+v.maxY)/2;
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(v.maxX-v.minX+12,v.maxY-v.minY+12),new THREE.MeshStandardMaterial({map:asphalt(),roughness:1}));
     ground.rotation.x=-Math.PI/2;ground.position.set(cx,-.015,-cy);ground.receiveShadow=true;this.world.add(ground);
@@ -122,6 +126,8 @@ export class ParkingRenderer {
   private mark(r:Rect,color:string) { const mesh=box(r.length,.012,r.width,color,r.x,.014,-r.y);mesh.castShadow=false;mesh.rotation.y=r.heading;return mesh; }
   setView(mode:ViewMode) {this.mode=mode;this.resize();}
   get view(){return this.mode;}
+  setGuides(enabled:boolean){this.guidesEnabled=enabled;this.dirty=true;}
+  get guidePrediction(){return this.guides.prediction;}
   highlightObstacle(id:string) {
     if(id===this.proximityId)return;
     this.proximityId=id;this.dirty=true;
@@ -145,7 +151,7 @@ export class ParkingRenderer {
   }
   render(vehicle:Vehicle,simulation?:Simulation) {
     if(!this.alive||!this.scenario)return;
-    const signature=[vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,simulation?.collisionVisible,simulation?.phase,simulation?.hold?1:0,...(simulation?.lines||[])].join('|');
+    const signature=[vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,simulation?.collisionVisible,simulation?.phase,simulation?.hold?1:0,...(simulation?.lines||[])].join('|');
     if(!this.dirty&&signature===this.lastSignature)return;
     this.dirty=false;this.lastSignature=signature;
     const body=carRect(vehicle);this.activeCar.group.position.set(body.x,0,-body.y);this.activeCar.group.rotation.y=vehicle.heading;
@@ -153,7 +159,10 @@ export class ParkingRenderer {
     const feedback=simulation?(simulation.collisionVisible||simulation.lines.size?'danger':simulation.hold>0||simulation.phase==='completed'?'success':'neutral'):undefined;
     (this.targetMesh.material as THREE.MeshBasicMaterial).color.set(feedback==='danger'?'#f28b72':feedback==='success'?'#d9f38b':'#d1ed89');
     for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(simulation?.lines.has(id)?'#ff9377':'#e8edda');
-    this.renderer.render(this.scene,this.mode==='top'?this.top:this.outside);
+    const camera=this.mode==='top'?this.top:this.outside;
+    this.guides.show(!!simulation&&this.guidesEnabled);
+    this.guides.update(vehicle,this.scenario.obstacles,camera,this.container.clientWidth,this.container.clientHeight);
+    this.renderer.render(this.scene,camera);
   }
-  destroy() {this.alive=false;this.resizeObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextlost',this.contextLost);this.clearWorld();this.renderer.dispose();this.renderer.domElement.remove();}
+  destroy() {this.alive=false;this.resizeObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextlost',this.contextLost);this.clearWorld();this.guides.destroy();this.renderer.dispose();this.renderer.domElement.remove();}
 }
