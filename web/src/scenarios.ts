@@ -23,7 +23,7 @@ export const scenarios:Record<Scenario['id'],Scenario>={
     ],
     boundaries:[vertical('bay-front',3.79,0,2.8),vertical('bay-rear',-3.79,0,2.8),horizontal('bay-curb',0,-1.44,7.5),{...horizontal('entry',0,1.4,7.5),entry:true}],
     view:{minX:-12.2,maxX:12.7,minY:-3,maxY:8.7},
-    tips:[{title:'向右倒入',text:'R 挡，向右转向，让车尾慢慢进入车位。'},{title:'回正观察',text:'留意前后车的距离，必要时停下来调整。'},{title:'向左收头',text:'向左转向收进车头，让车身与路沿平行。'},{title:'摆正停稳',text:'车身完整入位后刹车，保持停稳 1 秒。'}],
+    tips:[{title:'向右倒入',text:'R 挡，向右转向，让车尾慢慢进入车位。'},{title:'回正观察',text:'留意前后车的距离，必要时停下来调整。'},{title:'向左收头',text:'向左转向收进车头，让车身与路沿平行。'},{title:'确认停车',text:'入位后停稳，可继续修正，满意后点击“停车完毕”。'}],
   },
   'reverse-bay-right': {
     id:'reverse-bay-right',title:'倒车入库',short:'让车尾先入，车身摆正',english:'REVERSE BAY PARKING',
@@ -36,11 +36,12 @@ export const scenarios:Record<Scenario['id'],Scenario>={
     ],
     boundaries:[vertical('bay-left',-1.44,-2.9,5.8),vertical('bay-right',1.44,-2.9,5.8),horizontal('bay-back',0,-5.84,2.8),{...horizontal('entry',0,0,2.8),entry:true}],
     view:{minX:-11,maxX:12.5,minY:-7.2,maxY:8.1},
-    tips:[{title:'向右转向',text:'R 挡，车尾向右侧车位靠近，留意车头外摆。'},{title:'观察库角',text:'慢慢调整转向，避免车身扫到车位侧边。'},{title:'车身摆正',text:'车身与两侧库线平行后，按 C 回正。'},{title:'直倒停稳',text:'继续倒入车位，车头朝库口，入位后刹车。'}],
+    tips:[{title:'向右转向',text:'R 挡，车尾向右侧车位靠近，留意车头外摆。'},{title:'观察库角',text:'慢慢调整转向，避免车身扫到车位侧边。'},{title:'车身摆正',text:'车身与两侧库线平行后，按 C 回正。'},{title:'确认停车',text:'车头朝库口，停稳后点击“停车完毕”提交评分。'}],
   },
 };
 
-export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId):Scenario {
+export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,nearbyCars=true):Scenario {
   const base=scenarios[id],spec=getVehicleSpec(modelId);
-  return {...base,spawn:{...base.spawn,x:id==='reverse-bay-right'?spec.wheelbase/Math.tan(spec.maxSteering):base.spawn.x}};
+  const oppositeCars:Obstacle[]=nearbyCars?[-6,0,6].map((x,i)=>({id:`opposite-car-${i}`,kind:'car',x,y:id==='parallel-right'?6.9:6.3,length:4.5,width:1.8,heading:0,color:i%2?'#9eab9b':'#8da2a3'})):[];
+  return {...base,obstacles:[...base.obstacles.filter(o=>nearbyCars||o.kind!=='car'),...oppositeCars],spawn:{...base.spawn,x:id==='reverse-bay-right'?spec.wheelbase/Math.tan(spec.maxSteering):base.spawn.x}};
 }

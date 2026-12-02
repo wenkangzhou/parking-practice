@@ -62,44 +62,87 @@ export function integrate(v: Vehicle, input: Input, dt: number): Vehicle {
   next.heading=normalizeAngle(v.heading+omega*dt);
   return next;
 }
-export type Phase='ready'|'running'|'paused'|'completed';
+export type ScoreItem={label:string;points:number;maximum:number};
+export type ParkingAssessment={
+  reason:'confirmed'|'collision';score:number;qualified:boolean;inside:boolean;
+  coverage:number;angleDegrees:number;lateralOffset:number;longitudinalOffset:number;
+  items:ScoreItem[];
+};
+// Clip the vehicle footprint to the target in target-local coordinates.
+export function assessParking(body:Rect,target:Rect,crossings:number,reason:ParkingAssessment['reason']='confirmed'):ParkingAssessment {
+  const c=Math.cos(target.heading),s=Math.sin(target.heading);
+  let polygon=corners(body).map(p=>({x:(p.x-target.x)*c+(p.y-target.y)*s,y:-(p.x-target.x)*s+(p.y-target.y)*c}));
+  for(const [axis,limit,sign] of [['x',target.length/2,1],['x',target.length/2,-1],['y',target.width/2,1],['y',target.width/2,-1]] as const){
+    const next:Point[]=[];
+    for(let i=0;i<polygon.length;i++){
+      const a=polygon[i],b=polygon[(i+1)%polygon.length],da=sign*a[axis]-limit,db=sign*b[axis]-limit;
+      if(da<=0)next.push(a);
+      if((da<=0)!==(db<=0)){const t=da/(da-db);next.push({x:a.x+(b.x-a.x)*t,y:a.y+(b.y-a.y)*t});}
+    }
+    polygon=next;
+  }
+  const area=Math.abs(polygon.reduce((sum,p,i)=>{const q=polygon[(i+1)%polygon.length];return sum+p.x*q.y-p.y*q.x;},0))/2;
+  const coverage=Math.min(1,area/(body.length*body.width));
+  const angleDegrees=Math.abs(normalizeAngle(body.heading-target.heading))*180/Math.PI;
+  const longitudinalOffset=(body.x-target.x)*c+(body.y-target.y)*s,lateralOffset=-(body.x-target.x)*s+(body.y-target.y)*c;
+  const clamp=(value:number)=>Math.max(0,Math.min(1,value));
+  const balance=clamp(1-.65*Math.abs(lateralOffset)/Math.max((target.width-body.width)/2,.25)-.35*Math.abs(longitudinalOffset)/Math.max((target.length-body.length)/2,.25));
+  const items:ScoreItem[]=[
+    {label:'完整入位',points:Math.round(40*coverage),maximum:40},
+    {label:'车身方向',points:Math.round(25*clamp(1-angleDegrees/30)),maximum:25},
+    {label:'停放位置',points:Math.round(25*balance),maximum:25},
+    {label:'操作规范',points:Math.max(0,10-crossings*2),maximum:10},
+  ];
+  const inside=isInside(body,target),qualified=inside&&angleDegrees<=5;
+  // A collision invalidates the attempt. An incomplete/wrong-facing park cannot pass.
+  const score=reason==='collision'?0:Math.min(qualified?100:59,items.reduce((sum,item)=>sum+item.points,0));
+  return {reason,score,qualified:qualified&&reason!=='collision',inside,coverage,angleDegrees,lateralOffset,longitudinalOffset,items};
+}
+export type Phase='ready'|'running'|'paused'|'completed'|'failed';
 export class Simulation {
   vehicle: Vehicle;
   phase: Phase='ready';
-  elapsed=0; collisions=0; crossings=0; hold=0;
+  elapsed=0; collisions=0; crossings=0;
+  result?:ParkingAssessment;
   blocked=false; collisionVisible=false; lines=new Set<string>();
-  private contacts=new Set<string>();
   private priorPhase: 'ready'|'running'='ready';
   constructor(public scenario: Scenario,public readonly modelId:VehicleModelId=DEFAULT_VEHICLE) { this.vehicle={...scenario.spawn,modelId,gear:'R',speed:0,steering:0}; }
   reset() {
     this.vehicle={...this.scenario.spawn,modelId:this.modelId,gear:'R',speed:0,steering:0};
-    this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.hold=0;
-    this.contacts.clear();this.lines.clear();this.blocked=false;this.collisionVisible=false;
+    this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.result=undefined;
+    this.lines.clear();this.blocked=false;this.collisionVisible=false;
   }
   pause() {
     if(this.phase!=='ready' && this.phase!=='running') return;
-    this.priorPhase=this.phase;this.phase='paused';this.vehicle.speed=0;this.hold=0;
+    this.priorPhase=this.phase;this.phase='paused';this.vehicle.speed=0;
   }
   resume() { if(this.phase==='paused') this.phase=this.priorPhase; }
   setGear(gear: 'D'|'R') {
-    if(this.phase==='completed'||this.phase==='paused') return false;
+    if(this.phase!=='ready'&&this.phase!=='running') return false;
     if(Math.abs(this.vehicle.speed)>0.02) return false;
     this.vehicle.gear=gear;this.vehicle.speed=0;this.blocked=true; return true;
   }
   get angleError() { return Math.abs(normalizeAngle(this.vehicle.heading-this.scenario.target.heading)); }
   get inside() { return isInside(carRect(this.vehicle),this.scenario.target); }
+  get canConfirm(){return (this.phase==='ready'||this.phase==='running')&&Math.abs(this.vehicle.speed)<=.02;}
+  confirmParking(){
+    if(!this.canConfirm)return false;
+    this.vehicle.speed=0;this.phase='completed';
+    this.result=assessParking(carRect(this.vehicle),this.scenario.target,this.crossings);
+    return true;
+  }
   get nearest() {
     const body=carRect(this.vehicle);
     return this.scenario.obstacles.reduce((result,o)=>{const distance=rectDistance(body,o);return distance<result.distance?{distance,id:o.id}:result;},{distance:Infinity,id:''});
   }
   get feedback(): { kind: 'neutral'|'warning'|'danger'|'success'; title: string; detail: string } {
-    if(this.phase==='completed') return {kind:'success',title:'停得漂亮，练习完成',detail:'每一把练习，都在积累你的车感'};
-    if(this.collisionVisible) return {kind:'danger',title:'碰到障碍了，先停一下',detail:'松开行驶踏板，调整方向或换挡后再试'};
+    if(this.phase==='failed') return {kind:'danger',title:'发生碰撞，本次练习结束',detail:'重新练习前，留意车头和车尾的外摆空间'};
+    if(this.phase==='completed') return {kind:this.result?.qualified?'success':'warning',title:'停车评估已完成',detail:'查看本次得分，找到下一次可以改进的地方'};
     if(this.lines.size) return {kind:'danger',title:'车身越线，请调整位置',detail:'入口可以通行，侧边与后边需要留出余量'};
     if(this.inside) {
       if(this.angleError>5*Math.PI/180) return {kind:'warning',title:'已经入位，再把车身摆正',detail:'让车身与车位边线平行，车头朝向指定方向'};
-      if(Math.abs(this.vehicle.speed)>0.02) return {kind:'warning',title:'位置不错，现在刹车停稳',detail:'停稳并保持 1 秒，就能完成练习'};
-      return {kind:'success',title:'保持停稳，即将完成',detail:'车辆已入位，方向也已摆正'};
+      if(Math.abs(this.vehicle.speed)>0.02) return {kind:'warning',title:'位置不错，现在刹车停稳',detail:'停稳后点击“停车完毕”提交评分'};
+      return {kind:'success',title:'已经入位，可继续调整或提交',detail:'点击“停车完毕”后才会结束并评分'};
     }
     if(this.nearest.distance<=0.5) return {kind:'warning',title:'注意距离，慢一点调整',detail:'车身已接近障碍，留意车头和车尾的摆动'};
     return {kind:'neutral',title:this.scenario.id==='parallel-right'?'倒入右侧车位，把车身摆正':'车尾先进库，车头朝向库口',detail:'用下方方向盘转向，按住行驶踏板移动'};
@@ -120,12 +163,10 @@ export class Simulation {
       const t=Math.max(0,low-0.001);
       next.x=before.x+(next.x-before.x)*t;next.y=before.y+(next.y-before.y)*t;
       next.heading=before.heading+normalizeAngle(next.heading-before.heading)*t;next.speed=0;
-      if(hit.some(o=>!this.contacts.has(o.id))) this.collisions++;
-      hit.forEach(o=>this.contacts.add(o.id));this.blocked=true;this.collisionVisible=true;
+      this.collisions++;this.blocked=true;this.collisionVisible=true;
     }
     this.vehicle=next;
     const body=carRect(next);
-    this.scenario.obstacles.forEach(o=>{if(rectDistance(body,o)>0.025) this.contacts.delete(o.id);});
     const currentLines=new Set<string>();
     let newLine=false;
     for(const b of this.scenario.boundaries) {
@@ -142,8 +183,6 @@ export class Simulation {
     this.lines=currentLines;
     if(this.phase==='ready'&&Math.hypot(next.x-before.x,next.y-before.y)>1e-7) this.phase='running';
     if(this.phase==='running') this.elapsed+=dt;
-    const good=this.inside&&this.angleError<=5*Math.PI/180&&Math.abs(next.speed)<=0.02&&!hit.length&&!this.lines.size;
-    this.hold=good?this.hold+dt:0;
-    if(this.hold>=1-1e-8) { this.phase='completed';this.vehicle.speed=0; }
+    if(hit.length){this.phase='failed';this.vehicle.speed=0;this.result=assessParking(body,this.scenario.target,this.crossings,'collision');}
   }
 }

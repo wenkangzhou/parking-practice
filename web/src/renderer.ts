@@ -155,12 +155,12 @@ export class ParkingRenderer {
   }
   render(vehicle:Vehicle,simulation?:Simulation) {
     if(!this.alive||!this.scenario)return;
-    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,simulation?.collisionVisible,simulation?.phase,simulation?.hold?1:0,...(simulation?.lines||[])].join('|');
+    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,simulation?.collisionVisible,simulation?.phase,simulation?.inside?1:0,...(simulation?.lines||[])].join('|');
     if(!this.dirty&&signature===this.lastSignature)return;
     this.dirty=false;this.lastSignature=signature;
     const body=carRect(vehicle);this.activeCar.group.position.set(body.x,0,-body.y);this.activeCar.group.rotation.y=vehicle.heading;
     this.activeCar.frontWheels.forEach(w=>w.rotation.y=vehicle.steering);
-    const feedback=simulation?(simulation.collisionVisible||simulation.lines.size?'danger':simulation.hold>0||simulation.phase==='completed'?'success':'neutral'):undefined;
+    const feedback=simulation?(simulation.collisionVisible||simulation.lines.size?'danger':(simulation.inside&&simulation.angleError<=5*Math.PI/180)?'success':'neutral'):undefined;
     (this.targetMesh.material as THREE.MeshBasicMaterial).color.set(feedback==='danger'?'#f28b72':feedback==='success'?'#d9f38b':'#d1ed89');
     for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(simulation?.lines.has(id)?'#ff9377':'#e8edda');
     const camera=this.mode==='top'?this.top:this.outside;

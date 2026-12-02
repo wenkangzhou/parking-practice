@@ -299,3 +299,76 @@
   .brand-symbol {width:35px; height:35px;}
 }
 @media(max-width:380px){.app-header{padding:0 12px;}.header-actions{gap:5px;}.brand small{display:none;}.vehicle-picker select{max-width:82px;}}
+
+.traffic-picker {display:flex; align-items:center; gap:4px; color:#9eaf8f; font-size:12px; white-space:nowrap;}
+.traffic-picker>span {margin-right:5px;}
+.traffic-picker button {min-width:48px; min-height:40px; padding:7px 10px; border:1px solid #4d6244; border-radius:7px; background:#253329; color:#b2c39f; font:inherit;}
+.traffic-picker button.active {background:#52683b; border-color:#b3cc81; color:#f1f9cf;}
+.finish-row {grid-column:1/-1; display:flex; align-items:center; justify-content:space-between; gap:12px; padding-top:10px; border-top:1px solid #46573b;}
+.finish-row p {margin:0; color:#b6c69e; font-size:12px; line-height:1.6;}
+.finish-button {display:flex; align-items:center; justify-content:center; gap:7px; flex-shrink:0; min-height:44px; padding:10px 20px; border-radius:9px; background:#d8eb93; color:#25371e; font-size:14px; font-weight:600; box-shadow:0 3px 0 #7d984b;}
+.finish-button .icon {width:18px; height:18px;}
+.finish-button:disabled {opacity:.45; box-shadow:none; cursor:default;}
+#result-dialog {width:480px; max-height:calc(100dvh - 40px); overflow-y:auto; padding:25px 28px;}
+.result-heading {display:flex; align-items:center; justify-content:space-between; gap:8px;}
+#result-mode {color:#a3b88c; font-size:11px; white-space:nowrap;}
+#result-title {font-size:24px; font-weight:500; margin:17px 0 7px;}
+.score-total {display:flex; align-items:baseline; gap:7px; color:#d8eb93;}
+.score-total>strong {font-size:62px; font-weight:500; letter-spacing:-3px; line-height:1.2;}
+.score-total>span {font-size:15px; color:#93a77a;}
+.score-total>b {margin-left:auto; font-size:13px; font-weight:400; padding:5px 9px; background:#8ca05226; border-radius:20px;}
+#result-dialog[data-kind="danger"] .score-total {color:#f4a28a;}
+#result-caption {font-size:13px; margin:10px 0 18px;}
+.score-items {display:grid; gap:12px;}
+.score-item {display:flex; align-items:center; gap:12px; font-size:12px; color:#c7d6b2;}
+.score-item>span {width:65px; flex-shrink:0;}
+.score-track {flex:1; height:5px; border-radius:5px; overflow:hidden; background:#435238;}
+.score-track i {display:block; height:100%; background:#c3db88; border-radius:5px;}
+.score-item>strong {width:54px; text-align:right; font-size:14px; font-weight:500;}
+.score-item small {color:#8fa57a; font-size:11px; font-weight:400;}
+#result-dialog .result-position {font-size:11px; color:#becf9d; margin:18px 0 6px; line-height:1.8;}
+#result-dialog .result-rule {font-size:11px; color:#8ea27b; margin:0 0 18px;}
+#result-dialog .result-stats {padding:13px 0; margin:0 0 16px;}
+#result-dialog .result-stats strong {font-size:21px;}
+#result-dialog .text-button {display:block; margin:9px auto 0; min-height:38px;}
+@media(max-width:1700px){.header-center{display:none;}}
+@media(max-width:1000px) and (min-width:761px){.header-actions{gap:10px;}.traffic-picker>span{display:none;}.vehicle-picker select{max-width:180px;}}
+@media(max-width:760px){
+  .app-header {display:grid; grid-template-columns:minmax(0,1fr) auto auto; column-gap:9px; row-gap:8px; height:108px; padding:10px 18px;}
+  .brand {grid-column:1; grid-row:1;}
+  .header-actions {display:contents;}
+  .vehicle-picker {grid-column:1; grid-row:2;}
+  .vehicle-picker select {width:100%; max-width:none; min-height:34px;}
+  .traffic-picker {grid-column:2/4; grid-row:2; justify-content:flex-end;}
+  .traffic-picker>span {display:none;}
+  .traffic-picker button {min-height:34px; min-width:48px; padding:5px 8px; font-size:12px;}
+  .sound-toggle {grid-column:2; grid-row:1;}
+  .help-button {grid-column:3; grid-row:1;}
+  .workspace {min-height:calc(100dvh - 108px);}
+  .workspace[data-screen="practice"] {height:calc(100dvh - 108px);}
+  .workspace[data-screen="practice"] .stage {min-height:120px;}
+  .workspace[data-screen="practice"] .scene-footer {display:none;}
+  .finish-row {grid-row:5; padding-top:8px; gap:8px;}
+  .finish-row p {font-size:10px;}
+  .finish-button {font-size:13px; padding:9px 13px;}
+  #result-dialog {padding:21px; max-width:calc(100vw - 28px); max-height:calc(100dvh - 28px);}
+  #result-title {font-size:22px;}
+}
+@media(max-width:760px) and (max-height:680px){
+  .workspace[data-screen="practice"] .scene-column {overflow-y:auto;}
+  .workspace[data-screen="practice"] .stage {min-height:90px; flex-shrink:0;}
+  .workspace[data-screen="practice"] .scene-toolbar {flex-shrink:0;}
+  .control-deck .deck-heading,.control-deck .gear-note {display:none;}
+  .control-deck .gear-buttons {margin-top:6px;}
+}
+@media(max-height:540px) and (min-width:761px){
+  .app-header .brand {font-size:17px;}
+  .header-actions {gap:8px;}
+  .header-actions .quiet-button {font-size:12px;}
+  .vehicle-picker select {max-width:168px; min-height:32px;}
+  .traffic-picker button {min-height:32px; padding:5px 8px;}
+  .control-deck {grid-template-columns:90px minmax(260px,1fr) 150px 110px; gap:10px;}
+  .finish-row {grid-column:4; grid-row:1; flex-direction:column; padding:0 0 0 10px; border-top:0; border-left:1px solid #46573b;}
+  .finish-row p {font-size:10px;}
+  .finish-button {width:100%; padding:8px; font-size:12px; gap:4px;}
+}

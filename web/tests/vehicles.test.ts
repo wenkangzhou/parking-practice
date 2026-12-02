@@ -16,12 +16,13 @@ describe('车型共享运动、碰撞与辅助线参数',()=>{
     sedan.reset();expect(carRect(sedan.vehicle)).toMatchObject({length:4.5,width:1.8});
   });
   for(const modelId of ['suv','sedan'] as VehicleModelId[]){
-    it.each(['parallel-right','reverse-bay-right'] as const)(`${modelId} 的 %s 可无碰撞、无越线完成`,id=>{
-      const sim=runActions(new Simulation(scenarioForVehicle(id,modelId),modelId),routesForVehicle(modelId)[id]);
+    for(const nearbyCars of [true,false])it.each(['parallel-right','reverse-bay-right'] as const)(`${modelId} ${nearbyCars?'有车':'无车'} 的 %s 可无碰撞、无越线完成`,id=>{
+      const sim=runActions(new Simulation(scenarioForVehicle(id,modelId,nearbyCars),modelId),routesForVehicle(modelId)[id]);
       expect(sim.collisions,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.crossings,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.inside,JSON.stringify(sim.vehicle)).toBe(true);
-      expect(sim.phase,JSON.stringify(sim.vehicle)).toBe('completed');
+      expect(sim.phase,JSON.stringify(sim.vehicle)).toBe('running');
+      expect(sim.confirmParking()).toBe(true);expect(sim.result?.qualified).toBe(true);
     });
     it(`${modelId} 的 5 米预测与实际行驶、车宽一致`,()=>{
       const spec=getVehicleSpec(modelId);
