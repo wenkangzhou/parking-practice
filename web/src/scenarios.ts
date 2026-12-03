@@ -1,5 +1,6 @@
 import { CAR, type Boundary, type Obstacle, type Scenario } from './simulation';
 import { getVehicleSpec, type VehicleModelId } from './vehicles';
+import { DEFAULT_ROAD_WIDTH, ROAD_WIDTHS, type RoadWidthId } from './road-widths';
 
 const radius=CAR.wheelbase/Math.tan(CAR.maxSteering);
 const walls=(left:number,right:number,bottom:number,top:number):Obstacle[]=>[
@@ -40,8 +41,13 @@ export const scenarios:Record<Scenario['id'],Scenario>={
   },
 };
 
-export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,nearbyCars=true):Scenario {
+export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,nearbyCars=true,roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH):Scenario {
   const base=scenarios[id],spec=getVehicleSpec(modelId);
-  const oppositeCars:Obstacle[]=nearbyCars?[-6,0,6].map((x,i)=>({id:`opposite-car-${i}`,kind:'car',x,y:id==='parallel-right'?6.9:6.3,length:4.5,width:1.8,heading:0,color:i%2?'#9eab9b':'#8da2a3'})):[];
-  return {...base,obstacles:[...base.obstacles.filter(o=>nearbyCars||o.kind!=='car'),...oppositeCars],spawn:{...base.spawn,x:id==='reverse-bay-right'?spec.wheelbase/Math.tan(spec.maxSteering):base.spawn.x}};
+  const parallel=id==='parallel-right',width=parallel?ROAD_WIDTHS[roadWidth].parallel:ROAD_WIDTHS[roadWidth].reverse,entryY=parallel?1.4:0;
+  const farEdge=entryY+width,curbY=farEdge+(nearbyCars?1.8:0);
+  const oppositeCars:Obstacle[]=nearbyCars?[-6,0,6].map((x,i)=>({id:`opposite-car-${i}`,kind:'car',x,y:farEdge+.9,length:4.5,width:1.8,heading:0,color:i%2?'#9eab9b':'#8da2a3'})):[];
+  const curbs=parallel?walls(-11.5,12,-1.4,curbY):walls(-10.3,11.8,-5.8,curbY);
+  return {...base,obstacles:[...curbs,...(nearbyCars?base.obstacles.filter(o=>o.kind==='car'):[]),...oppositeCars],
+    road:{preset:roadWidth,width,entryY,nearbyCars},view:{...base.view,maxY:curbY+.9},
+    spawn:{...base.spawn,x:parallel?base.spawn.x:spec.wheelbase/Math.tan(spec.maxSteering)-(roadWidth==='narrow'?.25:0),y:!parallel&&roadWidth==='narrow'?2.7:base.spawn.y}};
 }

@@ -2,7 +2,7 @@ import { STEP, Simulation, emptyInput, type Input } from '../src/simulation';
 import { getVehicleSpec, type VehicleModelId } from '../src/vehicles';
 
 export type Action = { input: Partial<Input>; ticks: number; note: string };
-export function routesForVehicle(modelId:VehicleModelId) {
+export function routesForVehicle(modelId:VehicleModelId,reverseStartY=3.1) {
   const CAR=getVehicleSpec(modelId);
   const radius=CAR.wheelbase/Math.tan(CAR.maxSteering);
   const drivingTicks=(distance:number)=>Math.round((distance+CAR.maxSpeed**2/(2*.6)-CAR.maxSpeed**2/(2*3))/CAR.maxSpeed/STEP);
@@ -23,7 +23,7 @@ export function routesForVehicle(modelId:VehicleModelId) {
       {input:{right:true},ticks:32,note:'静止向右打满'},
       ...drive(radius*Math.PI/2,'右转倒车 90 度'),
       {input:{center:true},ticks:32,note:'回正'},
-      ...drive(2.9+CAR.centerOffset+3.1-radius,'直线倒入'),
+      ...drive(2.9+CAR.centerOffset+reverseStartY-radius,'直线倒入'),
       {input:{},ticks:65,note:'保持停稳'},
     ],
   } satisfies Record<string,Action[]>;

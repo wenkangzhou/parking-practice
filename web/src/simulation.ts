@@ -1,4 +1,5 @@
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
+import type { RoadWidthId } from './road-widths';
 export const CAR = VEHICLE_MODELS.sedan;
 export const STEP = 1 / 60;
 export type Point = { x: number; y: number };
@@ -12,6 +13,7 @@ export type Scenario = {
   id: 'parallel-right' | 'reverse-bay-right'; title: string; short: string; english: string; description: string;
   spawn: Point & { heading: number }; target: Rect; obstacles: Obstacle[]; boundaries: Boundary[];
   view: { minX: number; maxX: number; minY: number; maxY: number }; tips: { title: string; text: string }[];
+  road?:{preset:RoadWidthId;width:number;entryY:number;nearbyCars:boolean};
 };
 
 export function normalizeAngle(a: number) { return Math.atan2(Math.sin(a), Math.cos(a)); }
@@ -31,9 +33,57 @@ export function intersects(a: Rect, b: Rect, padding = 0): boolean {
   return true;
 }
 function segmentDistance(p: Point, a: Point, b: Point) {
+  const q=projectToSegment(p,a,b);
+  return Math.hypot(p.x-q.x,p.y-q.y);
+}
+function projectToSegment(p:Point,a:Point,b:Point):Point {
   const dx=b.x-a.x, dy=b.y-a.y;
   const t=Math.max(0,Math.min(1,((p.x-a.x)*dx+(p.y-a.y)*dy)/(dx*dx+dy*dy || 1)));
-  return Math.hypot(p.x-a.x-t*dx,p.y-a.y-t*dy);
+  return {x:a.x+t*dx,y:a.y+t*dy};
+}
+export type CollisionContact={obstacleId:string;point:Point;vehiclePoint:Point;obstaclePoint:Point;part:string};
+/** Nearest boundary pair at the last legal pose, including corner/edge contacts. */
+export function collisionContact(body:Rect,obstacle:Obstacle):CollisionContact {
+  const ac=corners(body),bc=corners(obstacle);
+  let minimum=Infinity,pairs:{a:Point;b:Point}[]=[];
+  const add=(a:Point,b:Point)=>{
+    const d=Math.hypot(a.x-b.x,a.y-b.y);
+    if(d<minimum-1e-7){minimum=d;pairs=[{a,b}];}
+    else if(Math.abs(d-minimum)<1e-7)pairs.push({a,b});
+  };
+  for(let i=0;i<4;i++)for(let j=0;j<4;j++){
+    add(ac[i],projectToSegment(ac[i],bc[j],bc[(j+1)%4]));
+    add(projectToSegment(bc[i],ac[j],ac[(j+1)%4]),bc[i]);
+  }
+  const average=(side:'a'|'b'):Point=>({x:pairs.reduce((n,p)=>n+p[side].x,0)/pairs.length,y:pairs.reduce((n,p)=>n+p[side].y,0)/pairs.length});
+  const vehiclePoint=average('a'),obstaclePoint=average('b');
+  const dx=vehiclePoint.x-body.x,dy=vehiclePoint.y-body.y,c=Math.cos(body.heading),s=Math.sin(body.heading);
+  const x=(dx*c+dy*s)/(body.length/2),y=(-dx*s+dy*c)/(body.width/2);
+  const part=Math.abs(x)>.65?(Math.abs(y)>.65?`${y>0?'左':'右'}${x>0?'前':'后'}角`:x>0?'车头':'车尾'):y>0?'车身左侧':'车身右侧';
+  return {obstacleId:obstacle.id,point:{x:(vehiclePoint.x+obstaclePoint.x)/2,y:(vehiclePoint.y+obstaclePoint.y)/2},vehiclePoint,obstaclePoint,part};
+}
+/** Exact translation clearance of the whole footprint along one body axis. */
+export function directionalClearance(body:Rect,obstacles:readonly Obstacle[],direction:Point):number {
+  const ac=corners(body);
+  return obstacles.reduce((nearest,obstacle)=>{
+    const bc=corners(obstacle);let enter=0,leave=Infinity;
+    for(const angle of [body.heading,body.heading+Math.PI/2,obstacle.heading,obstacle.heading+Math.PI/2]){
+      const c=Math.cos(angle),s=Math.sin(angle),a=ac.map(p=>p.x*c+p.y*s),b=bc.map(p=>p.x*c+p.y*s);
+      const speed=direction.x*c+direction.y*s,low=Math.min(...b)-Math.max(...a),high=Math.max(...b)-Math.min(...a);
+      if(Math.abs(speed)<1e-10){if(low>1e-8||high< -1e-8)return nearest;continue;}
+      const t1=low/speed,t2=high/speed;enter=Math.max(enter,Math.min(t1,t2));leave=Math.min(leave,Math.max(t1,t2));
+      if(leave<enter-1e-8)return nearest;
+    }
+    return leave>=enter-1e-8?Math.min(nearest,Math.max(0,enter)):nearest;
+  },Infinity);
+}
+export function parkingClearances(body:Rect,target:Rect,obstacles:readonly Obstacle[]){
+  const c=Math.cos(target.heading),s=Math.sin(target.heading),local=corners(body).map(p=>({x:(p.x-target.x)*c+(p.y-target.y)*s,y:-(p.x-target.x)*s+(p.y-target.y)*c}));
+  const heading={x:Math.cos(body.heading),y:Math.sin(body.heading)};
+  return {
+    front:directionalClearance(body,obstacles,heading),rear:directionalClearance(body,obstacles,{x:-heading.x,y:-heading.y}),
+    left:target.width/2-Math.max(...local.map(p=>p.y)),right:Math.min(...local.map(p=>p.y))+target.width/2,
+  };
 }
 export function rectDistance(a: Rect, b: Rect) {
   if(intersects(a,b)) return 0;
@@ -104,12 +154,13 @@ export class Simulation {
   phase: Phase='ready';
   elapsed=0; collisions=0; crossings=0;
   result?:ParkingAssessment;
+  collision?:CollisionContact;
   blocked=false; collisionVisible=false; lines=new Set<string>();
   private priorPhase: 'ready'|'running'='ready';
   constructor(public scenario: Scenario,public readonly modelId:VehicleModelId=DEFAULT_VEHICLE) { this.vehicle={...scenario.spawn,modelId,gear:'R',speed:0,steering:0}; }
   reset() {
     this.vehicle={...this.scenario.spawn,modelId:this.modelId,gear:'R',speed:0,steering:0};
-    this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.result=undefined;
+    this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.result=undefined;this.collision=undefined;
     this.lines.clear();this.blocked=false;this.collisionVisible=false;
   }
   pause() {
@@ -124,6 +175,7 @@ export class Simulation {
   }
   get angleError() { return Math.abs(normalizeAngle(this.vehicle.heading-this.scenario.target.heading)); }
   get inside() { return isInside(carRect(this.vehicle),this.scenario.target); }
+  get clearances(){return parkingClearances(carRect(this.vehicle),this.scenario.target,this.scenario.obstacles);}
   get canConfirm(){return (this.phase==='ready'||this.phase==='running')&&Math.abs(this.vehicle.speed)<=.02;}
   confirmParking(){
     if(!this.canConfirm)return false;
@@ -164,6 +216,9 @@ export class Simulation {
       next.x=before.x+(next.x-before.x)*t;next.y=before.y+(next.y-before.y)*t;
       next.heading=before.heading+normalizeAngle(next.heading-before.heading)*t;next.speed=0;
       this.collisions++;this.blocked=true;this.collisionVisible=true;
+      const body=carRect(next);
+      const obstacle=this.scenario.obstacles.reduce((nearest,o)=>rectDistance(body,o)<rectDistance(body,nearest)?o:nearest,hit[0]);
+      this.collision=collisionContact(body,obstacle);
     }
     this.vehicle=next;
     const body=carRect(next);

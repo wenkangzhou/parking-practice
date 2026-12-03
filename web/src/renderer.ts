@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR, carRect, corners, type Rect, type Scenario, type Simulation, type Vehicle } from './simulation';
 import { ParkingGuides } from './guides-renderer';
+import { CollisionMarker } from './collision-marker';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId, type VehicleSpec } from './vehicles';
 
 export type ViewMode='top'|'outside';
@@ -63,6 +64,8 @@ export class ParkingRenderer {
   private proximityOutline?:THREE.LineLoop;
   private proximityId='';
   private guides:ParkingGuides;
+  private collisionMarker:CollisionMarker;
+  private reviewing=false;
   private guidesEnabled=true;
   constructor(private container:HTMLElement,private onLost:()=>void) {
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
@@ -77,6 +80,7 @@ export class ParkingRenderer {
     light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-21,right:21,top:21,bottom:-21,near:.1,far:65});light.shadow.bias=-.0005;light.shadow.normalBias=.03;this.scene.add(light);
     this.scene.add(this.world);this.activeCar=vehicleModel('#d8eb93',true);
     this.guides=new ParkingGuides(container);this.scene.add(this.guides.group);
+    this.collisionMarker=new CollisionMarker(container);this.scene.add(this.collisionMarker.group);
     this.top.up.set(0,0,-1);
     this.resizeObserver=new ResizeObserver(()=>this.resize());this.resizeObserver.observe(container);
   }
@@ -88,7 +92,7 @@ export class ParkingRenderer {
     this.proximityOutline=undefined;this.proximityId='';
   }
   setScenario(s:Scenario,modelId:VehicleModelId=DEFAULT_VEHICLE) {
-    this.clearWorld();this.scenario=s;this.guides.reset();
+    this.clearWorld();this.scenario=s;this.guides.reset();this.collisionMarker.reset();
     const spec=getVehicleSpec(modelId);
     const v=s.view,cx=(v.minX+v.maxX)/2,cy=(v.minY+v.maxY)/2;
     const ground=new THREE.Mesh(new THREE.PlaneGeometry(v.maxX-v.minX+12,v.maxY-v.minY+12),new THREE.MeshStandardMaterial({map:asphalt(),roughness:1}));
@@ -109,9 +113,9 @@ export class ParkingRenderer {
     }
     if(s.id==='reverse-bay-right') {
       for(const x of [-7,-4.9,4.9,7.3]) this.world.add(this.mark({x,y:-2.9,length:5.8,width:.05,heading:Math.PI/2},'#b4bfae'));
-      for(let x=-7;x<10;x+=2.2) this.world.add(this.mark({x,y:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
+      for(let x=-7;x<10;x+=2.2) this.world.add(this.mark({x,y:s.road?s.road.entryY+s.road.width:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
     } else {
-      for(let x=-10;x<12;x+=2.2) this.world.add(this.mark({x,y:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
+      for(let x=-10;x<12;x+=2.2) this.world.add(this.mark({x,y:s.road?s.road.entryY+s.road.width:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
       for(const x of [-8.65,-3.95,3.95,8.65])this.world.add(this.mark({x,y:0,length:2.7,width:.05,heading:Math.PI/2},'#bcc4b4'));
     }
     const labelCanvas=document.createElement('canvas');labelCanvas.width=256;labelCanvas.height=128;
@@ -131,6 +135,7 @@ export class ParkingRenderer {
   setView(mode:ViewMode) {this.mode=mode;this.resize();}
   get view(){return this.mode;}
   setGuides(enabled:boolean){this.guidesEnabled=enabled;this.dirty=true;}
+  setReview(enabled:boolean){this.reviewing=enabled;this.dirty=true;}
   get guidePrediction(){return this.guides.prediction;}
   highlightObstacle(id:string) {
     if(id===this.proximityId)return;
@@ -155,7 +160,7 @@ export class ParkingRenderer {
   }
   render(vehicle:Vehicle,simulation?:Simulation) {
     if(!this.alive||!this.scenario)return;
-    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,simulation?.collisionVisible,simulation?.phase,simulation?.inside?1:0,...(simulation?.lines||[])].join('|');
+    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,this.reviewing,simulation?.collisionVisible,simulation?.phase,simulation?.inside?1:0,...(simulation?.lines||[])].join('|');
     if(!this.dirty&&signature===this.lastSignature)return;
     this.dirty=false;this.lastSignature=signature;
     const body=carRect(vehicle);this.activeCar.group.position.set(body.x,0,-body.y);this.activeCar.group.rotation.y=vehicle.heading;
@@ -164,9 +169,10 @@ export class ParkingRenderer {
     (this.targetMesh.material as THREE.MeshBasicMaterial).color.set(feedback==='danger'?'#f28b72':feedback==='success'?'#d9f38b':'#d1ed89');
     for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(simulation?.lines.has(id)?'#ff9377':'#e8edda');
     const camera=this.mode==='top'?this.top:this.outside;
-    this.guides.show(!!simulation&&this.guidesEnabled);
+    this.guides.show(!!simulation&&this.guidesEnabled&&!this.reviewing);
     this.guides.update(vehicle,this.scenario.obstacles,camera,this.container.clientWidth,this.container.clientHeight);
+    this.collisionMarker.update(simulation?.collision,camera,this.container.clientWidth,this.container.clientHeight);
     this.renderer.render(this.scene,camera);
   }
-  destroy() {this.alive=false;this.resizeObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextlost',this.contextLost);this.clearWorld();this.guides.destroy();this.renderer.dispose();this.renderer.domElement.remove();}
+  destroy() {this.alive=false;this.resizeObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextlost',this.contextLost);this.clearWorld();this.guides.destroy();this.collisionMarker.destroy();this.renderer.dispose();this.renderer.domElement.remove();}
 }

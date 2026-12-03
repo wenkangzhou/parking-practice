@@ -27,12 +27,13 @@ describe('停车评分',()=>{
   });
 });
 describe('有车 / 无车场地',()=>{
-  it.each(['parallel-right','reverse-bay-right'] as const)('%s 只改变实体邻车，保留车位、边界和起点且不污染基础配置',id=>{
+  it.each(['parallel-right','reverse-bay-right'] as const)('%s 切换邻车并保留净通道宽度、车位和起点，不污染基础配置',id=>{
     const before=JSON.stringify(scenarios[id]);
     const on=scenarioForVehicle(id,'suv',true),off=scenarioForVehicle(id,'suv',false);
     expect(on.obstacles.filter(o=>o.kind==='car')).toHaveLength(5);
     expect(off.obstacles.every(o=>o.kind!=='car')).toBe(true);
-    expect(off.obstacles).toEqual(on.obstacles.filter(o=>o.kind!=='car'));
+    expect(off.road!.width).toBe(on.road!.width);
+    const top=off.obstacles.find(o=>o.id==='top')!;expect(top.y-.2).toBeCloseTo(off.road!.entryY+off.road!.width);
     expect(off.target).toEqual(on.target);expect(off.boundaries).toEqual(on.boundaries);expect(off.spawn).toEqual(on.spawn);
     expect(JSON.stringify(scenarios[id])).toBe(before);
   });

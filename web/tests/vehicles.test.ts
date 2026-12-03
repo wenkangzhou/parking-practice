@@ -2,6 +2,7 @@ import { describe,it,expect } from 'vitest';
 import { Simulation,carRect,integrate,emptyInput,STEP } from '../src/simulation';
 import { scenarioForVehicle } from '../src/scenarios';
 import { DEFAULT_VEHICLE,getVehicleSpec, type VehicleModelId } from '../src/vehicles';
+import { ROAD_WIDTHS, type RoadWidthId } from '../src/road-widths';
 import { predictGuides,predictVehicle } from '../src/guides';
 import { routesForVehicle,runActions } from './reference-routes';
 
@@ -16,8 +17,9 @@ describe('车型共享运动、碰撞与辅助线参数',()=>{
     sedan.reset();expect(carRect(sedan.vehicle)).toMatchObject({length:4.5,width:1.8});
   });
   for(const modelId of ['suv','sedan'] as VehicleModelId[]){
-    for(const nearbyCars of [true,false])it.each(['parallel-right','reverse-bay-right'] as const)(`${modelId} ${nearbyCars?'有车':'无车'} 的 %s 可无碰撞、无越线完成`,id=>{
-      const sim=runActions(new Simulation(scenarioForVehicle(id,modelId,nearbyCars),modelId),routesForVehicle(modelId)[id]);
+    for(const roadWidth of Object.keys(ROAD_WIDTHS) as RoadWidthId[])for(const nearbyCars of [true,false])it.each(['parallel-right','reverse-bay-right'] as const)(`${roadWidth} ${modelId} ${nearbyCars?'有车':'无车'} 的 %s 可无碰撞、无越线完成`,id=>{
+      const scenario=scenarioForVehicle(id,modelId,nearbyCars,roadWidth);
+      const sim=runActions(new Simulation(scenario,modelId),routesForVehicle(modelId,scenario.spawn.y)[id]);
       expect(sim.collisions,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.crossings,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.inside,JSON.stringify(sim.vehicle)).toBe(true);

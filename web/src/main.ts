@@ -3,6 +3,7 @@ import { CAR, STEP, Simulation, normalizeAngle, type ParkingAssessment, type Inp
 import { scenarios, scenarioForVehicle } from './scenarios';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
 import { ProximityAudio } from './proximity-audio';
+import { DEFAULT_ROAD_WIDTH, ROAD_WIDTHS, type RoadWidthId } from './road-widths';
 import { ParkingRenderer, type ViewMode } from './renderer';
 import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } from './steering';
 
@@ -33,9 +34,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
   <header class="app-header">
     <button class="brand" data-action="home" aria-label="慢慢停，返回项目选择"><span class="brand-symbol"><img src="/logo.svg" width="46" height="46" alt="" /></span><span>慢慢停<small>PARKING PRACTICE</small></span></button>
     <div class="header-center"><span class="header-line"></span>给车感一点练习的时间<span class="header-line"></span></div>
-    <div class="header-actions"><label class="vehicle-picker"><span>车型</span><select id="vehicle-select" aria-label="选择车型，切换后重新练习">${Object.values(VEHICLE_MODELS).map(v=>`<option value="${v.id}" ${v.id===DEFAULT_VEHICLE?'selected':''}>${v.name} · ${v.length.toFixed(2)} × ${v.width.toFixed(2)} m</option>`).join('')}</select></label><div class="traffic-picker" role="group" aria-label="周围车辆"><span>周围车辆</span><button data-traffic="on" class="active" aria-pressed="true" title="车位旁与通道对侧停放邻车">有车</button><button data-traffic="off" aria-pressed="false" title="移除邻车，保留车位与场地边界">无车</button></div><button class="sound-toggle quiet-button" id="sound-toggle" data-action="sound" aria-label="接近提示音" aria-pressed="true" title="接近障碍提示音：开启">${icons.sound}<span id="sound-label">提示音开</span></button><button class="quiet-button help-button" data-action="help" aria-label="操作指南">${icons.help}<span>操作指南</span></button></div>
+    <div class="header-actions"><label class="vehicle-picker"><span>车型</span><select id="vehicle-select" aria-label="选择车型，切换后重新练习">${Object.values(VEHICLE_MODELS).map(v=>`<option value="${v.id}" ${v.id===DEFAULT_VEHICLE?'selected':''}>${v.name} · ${v.length.toFixed(2)} × ${v.width.toFixed(2)} m</option>`).join('')}</select></label><label class="road-picker"><span>道路</span><select id="road-select" aria-label="选择道路宽度，切换后重新练习">${Object.entries(ROAD_WIDTHS).map(([id,p])=>`<option value="${id}" ${id===DEFAULT_ROAD_WIDTH?'selected':''}>${p.name} · ${p.parallel.toFixed(1)} m</option>`).join('')}</select></label><div class="traffic-picker" role="group" aria-label="周围车辆"><span>周围车辆</span><button data-traffic="on" class="active" aria-pressed="true" title="车位旁与通道对侧停放邻车">有车</button><button data-traffic="off" aria-pressed="false" title="移除邻车，保留车位与场地边界">无车</button></div><button class="sound-toggle quiet-button" id="sound-toggle" data-action="sound" aria-label="接近提示音" aria-pressed="true" title="接近障碍提示音：开启">${icons.sound}<span id="sound-label">提示音开</span></button><button class="quiet-button help-button" data-action="help" aria-label="操作指南">${icons.help}<span>操作指南</span></button></div>
   </header>
-  <main class="workspace" id="workspace" data-screen="home" data-guides="on">
+  <main class="workspace" id="workspace" data-screen="home" data-guides="on" data-review="off">
     <aside class="welcome-panel" id="welcome">
       <div class="eyebrow"><span class="tiny-square"></span>你的在线停车练习场</div>
       <h1>把每一把，<br><em>都停好。</em></h1>
@@ -80,11 +81,12 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="pedal-control"><button class="brake-button hold-button" data-hold="brake" aria-label="按住刹车"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>刹车</strong><span class="pedal-note">按住制动 <kbd>空格</kbd></span></button><button class="drive-button hold-button" data-hold="drive" aria-label="按住行驶"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong id="drive-label">倒车</strong><span class="pedal-note">按住行驶 <kbd>W</kbd></span></button></div>
         <div class="finish-row"><p id="finish-hint">可继续调整，停稳后确认停车。</p><button class="finish-button" id="finish-button" data-action="finish" aria-describedby="finish-hint">${icons.check}停车完毕</button></div>
       </section>
+      <section class="review-panel hidden" id="review-panel" aria-label="停车现场复盘"><div class="review-heading"><div><strong id="review-title">停车现场</strong><p id="review-summary"></p></div><span class="review-lock">已结束 · 仅查看</span></div><div class="review-clearances">${[['front','车头前方净空'],['rear','车尾后方净空'],['left','车位左线余量'],['right','车位右线余量']].map(([id,label])=>`<div><span>${label}</span><strong id="clearance-${id}">—</strong></div>`).join('')}</div><p class="review-explanation">前后显示障碍净空，左右显示车位边线余量；超出车位会单独标出。可切换视角观察。</p><div class="review-actions"><button class="primary-button" data-action="show-result">返回评分</button><button class="quiet-button" data-action="reset">${icons.reset}再练一次</button></div></section>
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
     </section>
   </main>
-  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
-  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；最长预测 5 米，红、黄横线标记 0.5、1 米，绿线标记 2～5 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。碰撞会立即结束本次练习。正常停车不会自动结束，停稳后点击“停车完毕”提交；按完整入位 40、车身方向 25、停放位置 25、操作规范 10 分评估。未完整入位或方向偏差超过 5°，总分最高 59 分。顶部可选有车 / 无车，切换后重新练习。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
+  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><button class="inspect-button" data-action="inspect">${icons.target}查看停车现场</button><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；最长预测 5 米，红、黄横线标记 0.5、1 米，绿线标记 2～5 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。碰撞会立即结束本次练习。正常停车不会自动结束，停稳后点击“停车完毕”提交；按完整入位 40、车身方向 25、停放位置 25、操作规范 10 分评估。未完整入位或方向偏差超过 5°，总分最高 59 分。顶部可选有车 / 无车，以及宽松、标准、狭窄三档道路净宽，切换后重新练习。结束后点击“查看停车现场”可检查接触点和距离，车辆与分数保持不变。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
 `;
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -93,8 +95,8 @@ const visible=(id:string,show:boolean)=>el(id).classList.toggle('hidden',!show);
 const formatTime=(time:number)=>`${Math.floor(time/60).toString().padStart(2,'0')}:${Math.floor(time%60).toString().padStart(2,'0')}`;
 let screen:'home'|'practice'='home';
 let modelId:VehicleModelId=DEFAULT_VEHICLE;
-let nearbyCars=true;let presentedResult:ParkingAssessment|undefined;
-let current=scenarioForVehicle('parallel-right',modelId,nearbyCars);let sim=new Simulation(current,modelId);
+let nearbyCars=true;let roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH;let reviewing=false;let presentedResult:ParkingAssessment|undefined;
+let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);let sim=new Simulation(current,modelId);
 const proximityAudio=new ProximityAudio();
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
@@ -108,23 +110,23 @@ const inputs=():Input=>{const held=new Set([...pointers.values(),...buttonKeys])
 function clearInputs(){proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
 function requestCenter(){if(!canDrive())return;steeringTarget=undefined;centerRequested=true;}
 function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
-function toggleGuides(){guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
+function toggleGuides(){if(reviewing)return;guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
 function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
 function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
 function showError(){clearInputs();if(screen==='practice')sim.pause();visible('error-overlay',true);}
 try {renderer=new ParkingRenderer(el('world'),showError);renderer.setScenario(current,modelId);setView('outside');}
 catch(error){console.error('3D scene initialization failed',error);showError();}
 function start(id:Scenario['id']) {
-  closeResult();clearInputs();current=scenarioForVehicle(id,modelId,nearbyCars);sim=new Simulation(current,modelId);screen='practice';
+  closeResult();clearInputs();current=scenarioForVehicle(id,modelId,nearbyCars,roadWidth);sim=new Simulation(current,modelId);screen='practice';
   el('workspace').dataset.screen=screen;visible('welcome',false);visible('practice-panel',true);visible('preview-caption',false);visible('preview-tag',false);
-  text('exercise-title',current.title);text('exercise-english',current.english);text('exercise-description',current.description);text('scene-label',`${current.title} · ${getVehicleSpec(modelId).name}`);
+  updateRoadOptions();text('exercise-title',current.title);text('exercise-english',current.english);text('exercise-description',current.description);text('scene-label',`${current.title} · ${getVehicleSpec(modelId).name} · ${current.road!.width.toFixed(1)} m`);
   el('tips-list').innerHTML=current.tips.map(t=>`<li><strong>${t.title}</strong><p>${t.text}</p></li>`).join('');
   text('footer-note','拖动方向盘转向 · 按住踏板行驶 · 允许前进修正');
   renderer?.setScenario(current,modelId);setView(preferredView);updateHUD();el('stage').focus({preventScroll:true});
 }
 function home(){
   closeResult();clearInputs();sim.reset();screen='home';el('workspace').dataset.screen=screen;visible('welcome',true);visible('practice-panel',false);visible('preview-caption',true);visible('preview-tag',true);visible('overlay',false);
-  current=scenarioForVehicle('parallel-right',modelId,nearbyCars);sim=new Simulation(current,modelId);renderer?.setScenario(current,modelId);setView('outside');text('scene-label',`侧方停车 · ${getVehicleSpec(modelId).name} 预览`);text('footer-note','先选一个项目，开始今天的练习');
+  current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);sim=new Simulation(current,modelId);renderer?.setScenario(current,modelId);setView('outside');text('scene-label',`侧方停车 · ${getVehicleSpec(modelId).name} 预览`);text('footer-note','先选一个项目，开始今天的练习');updateRoadOptions();
 }
 function reset(){closeResult();clearInputs();sim.reset();updateHUD();el('stage').focus({preventScroll:true});}
 function pause(){if(screen!=='practice')return;clearInputs();sim.pause();updateHUD();}
@@ -134,6 +136,8 @@ function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
   else if(name==='guides')toggleGuides();
+  else if(name==='inspect')inspectResult();
+  else if(name==='show-result'){if(sim.result)showResult(sim.result);}
   else if(name==='finish'){if(sim.confirmParking()){clearInputs();updateHUD();}else toast('请先停稳，再确认停车');}
   else if(name==='sound'){proximityAudio.setEnabled(!proximityAudio.enabled);if(proximityAudio.enabled)void proximityAudio.unlock().then(updateAudioUI);updateAudioUI();}
   else if(name==='audition'){if(!proximityAudio.enabled){text('audio-message','请先打开提示音');return;}void proximityAudio.audition().then(()=>{updateAudioUI();text('audio-message',proximityAudio.state==='running'?'已播放两声提示音':'当前浏览器无法播放提示音');});}
@@ -182,7 +186,7 @@ document.addEventListener('keydown',event=>{
   if(drivingKeys.has(event.code)||['KeyC','KeyV','KeyG','KeyT','Digit1','Digit2','Escape'].includes(event.code))event.preventDefault();else return;
   if(event.repeat)return;
   void proximityAudio.unlock().then(updateAudioUI);
-  if(event.code==='Escape'){sim.phase==='paused'?resume():pause();return;}
+  if(event.code==='Escape'){if(reviewing&&sim.result)showResult(sim.result);else sim.phase==='paused'?resume():pause();return;}
   if(event.code==='KeyV'){setView(renderer?.view==='top'?'outside':'top');return;}
   if(event.code==='KeyG'){toggleGuides();return;}
   if(event.code==='KeyT'){reset();return;}
@@ -208,15 +212,36 @@ function updateAudioUI(){
   text('sound-label',!available?'声音不可用':proximityAudio.enabled?'提示音开':'已静音');
 }
 updateAudioUI();
-function closeResult(){el<HTMLDialogElement>('result-dialog').close();presentedResult=undefined;}
+function updateRoadOptions(){
+  for(const option of el<HTMLSelectElement>('road-select').options){const preset=ROAD_WIDTHS[option.value as RoadWidthId];option.textContent=`${preset.name} · ${(current.id==='parallel-right'?preset.parallel:preset.reverse).toFixed(1)} m`;}
+}
+el<HTMLSelectElement>('road-select').addEventListener('change',event=>{
+  const value=(event.target as HTMLSelectElement).value;if(value!=='wide'&&value!=='standard'&&value!=='narrow')return;
+  roadWidth=value;if(screen==='practice'){start(current.id);toast(`已切换${ROAD_WIDTHS[roadWidth].name}道路，本次练习重新开始`);}else home();
+});
+function obstacleName(id:string|undefined){return current.obstacles.find(o=>o.id===id)?.kind==='car'?'邻车':'路沿或场地边界';}
+function inspectResult(){
+  if(!sim.result)return;clearInputs();el<HTMLDialogElement>('result-dialog').close();reviewing=true;
+  el('workspace').dataset.review='on';visible('review-panel',true);renderer?.setReview(true);setView('top');
+  text('review-title',sim.collision?`${sim.collision.part}碰撞现场`:'本次停车现场');
+  text('review-summary',`${sim.result.score} 分 · ${formatTime(sim.elapsed)} · ${ROAD_WIDTHS[roadWidth].name} ${current.road!.width.toFixed(1)} m${sim.collision?` · 接触${obstacleName(sim.collision.obstacleId)}`:''}`);
+  const distances=sim.clearances;
+  for(const key of ['front','rear','left','right'] as const){
+    const value=distances[key],node=el(`clearance-${key}`);node.dataset.outside=String(value<-.005);
+    text(`clearance-${key}`,!Number.isFinite(value)?'无障碍':value<-.005?`超出 ${Math.round(-value*100)} cm`:`${Math.max(0,Math.round(value*100))} cm`);
+  }
+  updateHUD();el('stage').focus({preventScroll:true});
+}
+function closeResult(){el<HTMLDialogElement>('result-dialog').close();presentedResult=undefined;reviewing=false;el('workspace').dataset.review='off';visible('review-panel',false);renderer?.setReview(false);}
 el<HTMLDialogElement>('result-dialog').addEventListener('cancel',event=>event.preventDefault());
 function showResult(result:ParkingAssessment){
+  reviewing=false;el('workspace').dataset.review='off';visible('review-panel',false);renderer?.setReview(false);
   presentedResult=result;const failed=result.reason==='collision';
   text('result-title',failed?'发生碰撞，练习结束':result.qualified?'这一把，停好了。':'停车已提交，再看一眼。');
   text('result-eyebrow',failed?'TRY AGAIN':'PARKING REVIEW');
-  text('result-mode',`${getVehicleSpec(modelId).name} · ${nearbyCars?'有车':'无车'}`);
+  text('result-mode',`${getVehicleSpec(modelId).name} · ${nearbyCars?'有车':'无车'} · ${ROAD_WIDTHS[roadWidth].name}`);
   text('result-score',String(result.score));text('result-grade',failed?'碰撞结束':!result.qualified?'还需练习':result.score>=90?'停得漂亮':result.score>=75?'稳稳入位':'已入位');
-  text('result-caption',failed?'车辆已停止，本次记 0 分。重新练习时，留意车头外摆和障碍距离。':result.qualified?'已按你确认时的停车位置评分。每次调整，都在积累车感。':'本次停车未满足完整入位或方向要求，总分最高 59 分。');
+  text('result-caption',failed?`车辆已停止，本次记 0 分。${sim.collision?.part||'车身'}接触${obstacleName(sim.collision?.obstacleId)}，可查看现场。`:result.qualified?'已按你确认时的停车位置评分。每次调整，都在积累车感。':'本次停车未满足完整入位或方向要求，总分最高 59 分。');
   el('score-items').innerHTML=failed?'':result.items.map(item=>`<div class="score-item"><span>${item.label}</span><div class="score-track"><i style="width:${item.points/item.maximum*100}%"></i></div><strong>${item.points}<small> / ${item.maximum}</small></strong></div>`).join('');
   text('result-position',`车身入位 ${Math.round(result.coverage*100)}% · 方向偏差 ${result.angleDegrees.toFixed(1)}° · 横向偏移 ${Math.round(Math.abs(result.lateralOffset)*100)} cm`);
   text('result-rule',failed?'碰撞后无法继续本次练习，可重练或更换项目。':'停放位置按横向与前后居中程度评分；每次越线扣 2 分，操作规范最多扣 10 分。');
@@ -227,7 +252,7 @@ function showResult(result:ParkingAssessment){
 function updateHUD(){
   if(screen!=='practice')return;
   const v=sim.vehicle,f=sim.feedback,nearest=sim.nearest;
-  renderer?.highlightObstacle(nearest.distance<=.5?nearest.id:'');
+  renderer?.highlightObstacle(sim.collision?.obstacleId||(nearest.distance<=.5?nearest.id:''));
   text('speed',(Math.abs(v.speed)*3.6).toFixed(1));text('gear-badge',v.gear);text('distance',Number.isFinite(nearest.distance)?`${Math.round(nearest.distance*100)} cm`:'—');
   text('angle',`${Math.round(sim.angleError*180/Math.PI)}°`);text('time',formatTime(sim.elapsed));text('collision-count',String(sim.collisions));text('crossing-count',String(sim.crossings));
   text('feedback-title',f.title);text('feedback-detail',f.detail);el('feedback').dataset.kind=f.kind;
@@ -245,6 +270,8 @@ function updateHUD(){
   const paused=sim.phase==='paused',ended=sim.phase==='completed'||sim.phase==='failed';visible('overlay',paused);visible('pause-card',paused);
   document.querySelectorAll<HTMLButtonElement>('.control-deck button').forEach(button=>button.disabled=paused||ended);
   el<HTMLButtonElement>('finish-button').disabled=!sim.canConfirm;
+  document.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled=ended;
+  document.querySelector<HTMLButtonElement>('[data-action="guides"]')!.disabled=reviewing;
   text('finish-hint',paused?'继续练习后可确认停车':ended?'本次练习已结束':sim.canConfirm?'可继续调整，满意后点击“停车完毕”。':'请松开行驶踏板或刹车停稳后提交。');
   wheel.setAttribute('aria-disabled',String(paused||ended));wheel.tabIndex=paused||ended?-1:0;
   if(ended&&sim.result&&sim.result!==presentedResult){clearInputs();showResult(sim.result);}
