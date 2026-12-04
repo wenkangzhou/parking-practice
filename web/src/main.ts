@@ -6,6 +6,7 @@ import { ProximityAudio } from './proximity-audio';
 import { DEFAULT_ROAD_WIDTH, ROAD_WIDTHS, type RoadWidthId } from './road-widths';
 import { ParkingRenderer, type ViewMode } from './renderer';
 import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } from './steering';
+import { parkingCue, parkingSuggestions } from './parking-coach';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -34,7 +35,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
   <header class="app-header">
     <button class="brand" data-action="home" aria-label="慢慢停，返回项目选择"><span class="brand-symbol"><img src="/logo.svg" width="46" height="46" alt="" /></span><span>慢慢停<small>PARKING PRACTICE</small></span></button>
     <div class="header-center"><span class="header-line"></span>给车感一点练习的时间<span class="header-line"></span></div>
-    <div class="header-actions"><label class="vehicle-picker"><span>车型</span><select id="vehicle-select" aria-label="选择车型，切换后重新练习">${Object.values(VEHICLE_MODELS).map(v=>`<option value="${v.id}" ${v.id===DEFAULT_VEHICLE?'selected':''}>${v.name} · ${v.length.toFixed(2)} × ${v.width.toFixed(2)} m</option>`).join('')}</select></label><label class="road-picker"><span>道路</span><select id="road-select" aria-label="选择道路宽度，切换后重新练习">${Object.entries(ROAD_WIDTHS).map(([id,p])=>`<option value="${id}" ${id===DEFAULT_ROAD_WIDTH?'selected':''}>${p.name} · ${p.parallel.toFixed(1)} m</option>`).join('')}</select></label><div class="traffic-picker" role="group" aria-label="周围车辆"><span>周围车辆</span><button data-traffic="on" class="active" aria-pressed="true" title="车位旁与通道对侧停放邻车">有车</button><button data-traffic="off" aria-pressed="false" title="移除邻车，保留车位与场地边界">无车</button></div><button class="sound-toggle quiet-button" id="sound-toggle" data-action="sound" aria-label="接近提示音" aria-pressed="true" title="接近障碍提示音：开启">${icons.sound}<span id="sound-label">提示音开</span></button><button class="quiet-button help-button" data-action="help" aria-label="操作指南">${icons.help}<span>操作指南</span></button></div>
+    <div class="header-actions"><select id="practice-mode" class="practice-mode" aria-label="练习模式"><option value="free">自由练习</option><option value="guided">分步引导</option></select><label class="vehicle-picker"><span>车型</span><select id="vehicle-select" aria-label="选择车型，切换后重新练习">${Object.values(VEHICLE_MODELS).map(v=>`<option value="${v.id}" ${v.id===DEFAULT_VEHICLE?'selected':''}>${v.name} · ${v.length.toFixed(2)} × ${v.width.toFixed(2)} m</option>`).join('')}</select></label><label class="road-picker"><span>道路</span><select id="road-select" aria-label="选择道路宽度，切换后重新练习">${Object.entries(ROAD_WIDTHS).map(([id,p])=>`<option value="${id}" ${id===DEFAULT_ROAD_WIDTH?'selected':''}>${p.name} · ${p.parallel.toFixed(1)} m</option>`).join('')}</select></label><div class="traffic-picker" role="group" aria-label="周围车辆"><span>周围车辆</span><button data-traffic="on" class="active" aria-pressed="true" title="车位旁与通道对侧停放邻车">有车</button><button data-traffic="off" aria-pressed="false" title="移除邻车，保留车位与场地边界">无车</button></div><button class="sound-toggle quiet-button" id="sound-toggle" data-action="sound" aria-label="接近提示音" aria-pressed="true" title="接近障碍提示音：开启">${icons.sound}<span id="sound-label">提示音开</span></button><button class="quiet-button help-button" data-action="help" aria-label="操作指南">${icons.help}<span>操作指南</span></button></div>
   </header>
   <main class="workspace" id="workspace" data-screen="home" data-guides="on" data-review="off">
     <aside class="welcome-panel" id="welcome">
@@ -67,7 +68,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="scene-watermark">PARKING<br><span>PRACTICE FIELD</span></div>
         <div class="scene-legend"><span><i class="legend-car"></i>你的车辆</span><span><i class="legend-target"></i>目标车位</span></div>
         <div class="preview-caption" id="preview-caption"><span class="caption-rule"></span><div>让练习，变得轻松一点。<small>两个停车场景，两种观察视角。</small></div></div>
-        <div class="feedback practice-only" id="feedback" role="status" aria-live="polite"><span class="feedback-icon">${icons.target}</span><div><strong id="feedback-title"></strong><span id="feedback-detail"></span></div></div>
+        <div class="feedback practice-only" id="feedback" role="status" aria-live="polite"><span class="feedback-icon">${icons.target}</span><div><span id="coach-step" class="coach-step hidden"></span><strong id="feedback-title"></strong><span id="feedback-detail"></span></div></div>
         <div class="telemetry practice-only"><div class="speed"><strong id="speed">0.0</strong><span>km/h</span><b id="gear-badge">R</b></div><div class="stat-line"><span>最近障碍</span><strong id="distance">—</strong></div><div class="stat-line"><span>方向偏差</span><strong id="angle">0°</strong></div></div>
         <div class="session-stats practice-only"><span>用时 <b id="time">00:00</b></span><span>碰撞 <b id="collision-count">0</b></span><span>越线 <b id="crossing-count">0</b></span></div>
         <div class="stage-toast hidden" id="toast" role="status"></div>
@@ -85,8 +86,8 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
     </section>
   </main>
-  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><button class="inspect-button" data-action="inspect">${icons.target}查看停车现场</button><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
-  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；最长预测 5 米，红、黄横线标记 0.5、1 米，绿线标记 2～5 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。碰撞会立即结束本次练习。正常停车不会自动结束，停稳后点击“停车完毕”提交；按完整入位 40、车身方向 25、停放位置 25、操作规范 10 分评估。未完整入位或方向偏差超过 5°，总分最高 59 分。顶部可选有车 / 无车，以及宽松、标准、狭窄三档道路净宽，切换后重新练习。结束后点击“查看停车现场”可检查接触点和距离，车辆与分数保持不变。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
+  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><section class="result-coaching" aria-labelledby="result-coaching-title"><h3 id="result-coaching-title">下一把怎么调整</h3><ul id="result-coaching-list"></ul></section><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><button class="inspect-button" data-action="inspect">${icons.target}查看停车现场</button><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
+  <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线预测保持当前转角时的车身边界，白虚线是回正后的直行参考；最长预测 5 米，红、黄横线标记 0.5、1 米，绿线标记 2～5 米，末端车框为预测姿态。辅助线会随 D/R 和转角变化，遇到预测碰撞时变红并截断。距离刻度表示车辆将行驶的路程，障碍间距请看“最近障碍”。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。碰撞会立即结束本次练习。正常停车不会自动结束，停稳后点击“停车完毕”提交；按完整入位 40、车身方向 25、停放位置 25、操作规范 10 分评估。未完整入位或方向偏差超过 5°，总分最高 59 分。页头可切换“分步引导”和“自由练习”，切换时保留当前进度。顶部可选有车 / 无车和三档道路净宽，切换这些设置后重新练习。结束后点击“查看停车现场”可检查接触点和距离，车辆与分数保持不变。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
 `;
 
 const el=<T extends HTMLElement=HTMLElement>(id:string)=>document.getElementById(id) as T;
@@ -100,6 +101,8 @@ let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);le
 const proximityAudio=new ProximityAudio();
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
+const modeSelect=el<HTMLSelectElement>('practice-mode');
+modeSelect.addEventListener('change',updateHUD);
 let centerRequested=false;let accumulator=0,last=0,lastHUD=0,toastTimer=0;
 type HoldAction='drive'|'brake'|'left'|'right';
 const keys=new Set<string>(),pointers=new Map<number,HoldAction>(),buttonKeys=new Set<HoldAction>();
@@ -246,12 +249,23 @@ function showResult(result:ParkingAssessment){
   text('result-position',`车身入位 ${Math.round(result.coverage*100)}% · 方向偏差 ${result.angleDegrees.toFixed(1)}° · 横向偏移 ${Math.round(Math.abs(result.lateralOffset)*100)} cm`);
   text('result-rule',failed?'碰撞后无法继续本次练习，可重练或更换项目。':'停放位置按横向与前后居中程度评分；每次越线扣 2 分，操作规范最多扣 10 分。');
   text('result-time',formatTime(sim.elapsed));text('result-collisions',String(sim.collisions));text('result-crossings',String(sim.crossings));
+  const suggestions = parkingSuggestions(sim).map(suggestion => {
+    const item = document.createElement('li');
+    item.textContent = suggestion;
+    return item;
+  });
+  el('result-coaching-list').replaceChildren(...suggestions);
   el('result-dialog').dataset.kind=failed?'danger':result.qualified?'success':'warning';
   el<HTMLDialogElement>('result-dialog').showModal();
 }
 function updateHUD(){
   if(screen!=='practice')return;
-  const v=sim.vehicle,f=sim.feedback,nearest=sim.nearest;
+  const v=sim.vehicle,nearest=sim.nearest;
+  const coaching = modeSelect.value === 'guided' && canDrive() ? parkingCue(sim) : undefined;
+  const f = coaching ?? sim.feedback;
+  el('workspace').dataset.coaching = String(!!coaching);
+  visible('coach-step', !!coaching);
+  if (coaching) text('coach-step', coaching.step ? `第 ${coaching.step} 步 / 4` : '调整提示');
   renderer?.highlightObstacle(sim.collision?.obstacleId||(nearest.distance<=.5?nearest.id:''));
   text('speed',(Math.abs(v.speed)*3.6).toFixed(1));text('gear-badge',v.gear);text('distance',Number.isFinite(nearest.distance)?`${Math.round(nearest.distance*100)} cm`:'—');
   text('angle',`${Math.round(sim.angleError*180/Math.PI)}°`);text('time',formatTime(sim.elapsed));text('collision-count',String(sim.collisions));text('crossing-count',String(sim.crossings));

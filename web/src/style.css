@@ -442,3 +442,30 @@
   .review-actions .primary-button {min-height:36px; padding:8px 14px;}
   .review-explanation {grid-column:1; grid-row:3; max-width:none; margin:0; font-size:10px;}
 }
+.practice-mode {
+  min-height:36px;
+  padding:4px 8px;
+  border:1px solid #53644a;
+  border-radius:8px;
+  background:#253329;
+  color:#dfe9ce;
+  font:inherit;
+  font-size:12px;
+  cursor:pointer;
+}
+.workspace[data-coaching="true"] .feedback {max-width:min(44%, 340px);}
+.workspace[data-coaching="true"] .feedback #feedback-detail {display:block;}
+.coach-step {display:block; margin-bottom:4px; color:#d4e796; font-size:10px; font-variant-numeric:tabular-nums;}
+.result-coaching {margin:0 0 15px; padding:10px 13px; border:1px solid #4c6143; border-radius:9px; background:#2b3b2a;}
+.result-coaching h3 {margin:0 0 5px; color:#dce9c2; font-size:13px; font-weight:600;}
+.result-coaching ul {display:grid; gap:4px; margin:0; padding-left:1.2em; color:#c3d3af; font-size:12px; line-height:1.65;}
+.result-coaching li::marker {color:#a7c77e;}
+@media(max-width:760px){
+  .app-header .brand {grid-column:1; width:max-content; white-space:nowrap;}
+  .practice-mode {grid-column:2; grid-row:1; justify-self:end; min-height:34px; padding:3px 4px; font-size:11px;}
+  .workspace[data-coaching="true"] .feedback {max-width:calc(100% - 94px);}
+  .workspace[data-coaching="true"] .session-stats {top:10px; left:auto; right:10px; flex-direction:column; gap:3px;}
+}
+@media(max-height:540px) and (min-width:761px){
+  .workspace[data-coaching="true"] .session-stats {left:auto; right:15px; padding:5px 9px; gap:10px; font-size:10px;}
+}
