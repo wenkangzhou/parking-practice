@@ -17,9 +17,10 @@ describe('车型共享运动、碰撞与辅助线参数',()=>{
     sedan.reset();expect(carRect(sedan.vehicle)).toMatchObject({length:4.5,width:1.8});
   });
   for(const modelId of ['suv','sedan'] as VehicleModelId[]){
-    for(const roadWidth of Object.keys(ROAD_WIDTHS) as RoadWidthId[])for(const nearbyCars of [true,false])it.each(['parallel-right','reverse-bay-right'] as const)(`${roadWidth} ${modelId} ${nearbyCars?'有车':'无车'} 的 %s 可无碰撞、无越线完成`,id=>{
+    for(const roadWidth of Object.keys(ROAD_WIDTHS) as RoadWidthId[])for(const nearbyCars of [true,false])it.each(['parallel-right','reverse-bay-right','parallel-left','reverse-bay-left'] as const)(`${roadWidth} ${modelId} ${nearbyCars?'有车':'无车'} 的 %s 可无碰撞、无越线完成`,id=>{
       const scenario=scenarioForVehicle(id,modelId,nearbyCars,roadWidth);
-      const sim=runActions(new Simulation(scenario,modelId),routesForVehicle(modelId,scenario.spawn.y)[id]);
+      const route=routesForVehicle(modelId,Math.abs(scenario.spawn.y),scenario.side)[scenario.project];
+      const sim=runActions(new Simulation(scenario,modelId),route);
       expect(sim.collisions,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.crossings,JSON.stringify(sim.vehicle)).toBe(0);
       expect(sim.inside,JSON.stringify(sim.vehicle)).toBe(true);

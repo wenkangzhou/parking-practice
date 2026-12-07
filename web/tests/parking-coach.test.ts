@@ -5,20 +5,26 @@ import { emptyInput, Simulation } from '../src/simulation';
 import { getVehicleSpec } from '../src/vehicles';
 import { routesForVehicle } from './reference-routes';
 
-it.each(['parallel-right', 'reverse-bay-right'] as const)('%s 引导随无碰撞路线经过四步，停稳后仍等待手动提交', id => {
+it.each(['parallel-right', 'reverse-bay-right', 'parallel-left', 'reverse-bay-left'] as const)('%s 引导随无碰撞路线经过四步，停稳后仍等待手动提交', id => {
   const scenario = scenarioForVehicle(id, 'suv', true, 'narrow');
   const sim = new Simulation(scenario);
+  expect(parkingCue(sim).title).toContain(scenario.side === 'left' ? '向左打满' : '向右打满');
   const steps = new Set([parkingCue(sim).step]);
-  for (const action of routesForVehicle('suv', scenario.spawn.y)[id]) {
+  const cueTitles = new Set<string>();
+  for (const action of routesForVehicle('suv', Math.abs(scenario.spawn.y), scenario.side)[scenario.project]) {
     for (let i = 0; i < action.ticks; i++) {
       sim.step({ ...emptyInput(), ...action.input });
       if (i % 12 === 0) {
-        const { step } = parkingCue(sim);
+        const { step, title } = parkingCue(sim);
         if (step) steps.add(step);
+        if (step === 3) cueTitles.add(title);
       }
     }
   }
   expect([...steps]).toEqual([1, 2, 3, 4]);
+  if (scenario.project === 'parallel') {
+    expect(cueTitles).toContain(scenario.side === 'left' ? '停稳后向右打满' : '停稳后向左打满');
+  }
   expect(parkingCue(sim).title).toContain('停车完毕');
   expect(sim.result).toBeUndefined();
 });

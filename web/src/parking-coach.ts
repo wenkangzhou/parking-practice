@@ -1,5 +1,5 @@
 import { predictVehicle } from './guides';
-import { carRect, corners, intersects, normalizeAngle, type Simulation, type Vehicle } from './simulation';
+import { carRect, corners, intersects, normalizeAngle, type ParkingSide, type Simulation, type Vehicle } from './simulation';
 import { getVehicleSpec } from './vehicles';
 
 const radians = (degrees: number) => degrees * Math.PI / 180;
@@ -7,7 +7,7 @@ const centered = (vehicle: Vehicle) => Math.abs(vehicle.steering) <= radians(1);
 type Cue = { step: 1 | 2 | 3 | 4 | null; title: string; detail: string; kind: 'neutral' | 'warning' | 'success' };
 const cue = (step: Cue['step'], title: string, detail: string, kind: Cue['kind'] = 'neutral'): Cue => ({ step, title, detail, kind });
 
-function turningCue(vehicle: Vehicle, side: 'left' | 'right', step: 1 | 2 | 3, title: string, detail: string): Cue {
+function turningCue(vehicle: Vehicle, side: ParkingSide, step: 1 | 2 | 3, title: string, detail: string): Cue {
   const direction = side === 'right' ? '右' : '左';
   const turn = side === 'right' ? -vehicle.steering : vehicle.steering;
   if (turn < getVehicleSpec(vehicle.modelId).maxSteering - radians(1)) {
@@ -18,7 +18,12 @@ function turningCue(vehicle: Vehicle, side: 'left' | 'right', step: 1 | 2 | 3, t
 
 export function parkingCue(sim: Simulation): Cue {
   const { vehicle, scenario } = sim;
-  const parallel = scenario.id === 'parallel-right';
+  const parallel = scenario.project === 'parallel';
+  const entrySide = scenario.side;
+  const counterSide = entrySide === 'right' ? 'left' : 'right';
+  const entryTurn = entrySide === 'right' ? '右' : '左';
+  const counterTurn = entrySide === 'right' ? '左' : '右';
+  const mirror = entrySide === 'right' ? 1 : -1;
   const moving = Math.abs(vehicle.speed) > .02;
   const body = carRect(vehicle);
 
@@ -38,23 +43,23 @@ export function parkingCue(sim: Simulation): Cue {
   }
   if (vehicle.gear === 'D') return cue(null, '前进修正中', '留意车头，调整到合适位置后停稳，再换 R 挡。');
 
-  const heading = normalizeAngle(vehicle.heading - scenario.spawn.heading);
+  const heading = mirror * normalizeAngle(vehicle.heading - scenario.spawn.heading);
   const rearOverhang = getVehicleSpec(vehicle.modelId).rearOverhang;
   const tail = { x: vehicle.x - rearOverhang * Math.cos(vehicle.heading), y: vehicle.y - rearOverhang * Math.sin(vehicle.heading) };
   const entry = scenario.boundaries.find(line => line.entry);
-  const tailIn = entry && tail.y <= entry.y && Math.abs(tail.x - entry.x) <= entry.length / 2;
+  const tailIn = entry && mirror * (tail.y - entry.y) <= 0 && Math.abs(tail.x - entry.x) <= entry.length / 2;
   if (heading < -radians(10) || heading > (parallel ? radians(65) : radians(96))) {
     return cue(null, '停稳，重新观察车身角度', '用俯视图找车位入口，留出空间后再调整。', 'warning');
   }
 
   if (parallel) {
     const halfway = (scenario.spawn.y + scenario.target.y) / 2;
-    if (vehicle.y <= halfway + .05) {
+    if (mirror * (vehicle.y - halfway) <= .05) {
       if (heading <= radians(5)) return cue(4, '回正并检查四角余量', '让整车进入车位，必要时停稳后前进微调。');
-      return turningCue(vehicle, 'left', 3, '保持左转，慢倒收车头', '看车头和前车的距离，车身摆平就停。');
+      return turningCue(vehicle, counterSide, 3, `保持${counterTurn}转，慢倒收车头`, '留意车头前方的空间，车身摆平就停。');
     }
-    if (tailIn) return turningCue(vehicle, 'right', 2, '车尾已入，观察车位角', '保持右转，后轴接近入口线时准备停稳。');
-    return turningCue(vehicle, 'right', 1, '保持右转，让车尾先入位', '慢慢倒车，观察车尾向右进入车位。');
+    if (tailIn) return turningCue(vehicle, entrySide, 2, '车尾已入，观察车位角', `保持${entryTurn}转，后轴接近入口线时准备停稳。`);
+    return turningCue(vehicle, entrySide, 1, `保持${entryTurn}转，让车尾先入位`, `慢慢倒车，观察车尾向${entryTurn}进入车位。`);
   }
 
   if (sim.angleError <= radians(2.5)) {
@@ -65,8 +70,8 @@ export function parkingCue(sim: Simulation): Cue {
     }
     return cue(3, '保持回正，沿库线直倒', '车头进入库口后停稳，留意后方净空。');
   }
-  if (tailIn) return turningCue(vehicle, 'right', 2, '车尾已进库，观察两侧库角', '保持右转，车身接近平行时准备停稳。');
-  return turningCue(vehicle, 'right', 1, '保持右转，倒向库口', '观察车尾进库，同时留意车头外摆。');
+  if (tailIn) return turningCue(vehicle, entrySide, 2, '车尾已进库，观察两侧库角', `保持${entryTurn}转，车身接近平行时准备停稳。`);
+  return turningCue(vehicle, entrySide, 1, `保持${entryTurn}转，倒向库口`, '观察车尾进库，同时留意车头外摆。');
 }
 
 const cm = (distance: number) => Math.abs(Math.round(distance * 100));
@@ -88,7 +93,7 @@ export function parkingSuggestions(sim: Simulation): string[] {
   const { left, right } = sim.clearances;
   const smallerSide = left <= right ? '左' : '右';
   const smallerSideMargin = Math.min(left, right);
-  const parallel = scenario.id === 'parallel-right';
+  const parallel = scenario.project === 'parallel';
   if (result.coverage < .01) {
     tips.push('车身还未进入车位。下次先让车尾越过入口，再调整车头。');
   } else if (!result.inside) {

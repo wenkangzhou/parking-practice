@@ -111,11 +111,13 @@ export class ParkingRenderer {
       else {mesh=box(o.length,o.height||.22,o.width,'#aeb9a7',o.x,(o.height||.22)/2,-o.y);mesh.rotation.y=o.heading;}
       this.world.add(mesh);this.obstacleMeshes.set(o.id,mesh);
     }
-    if(s.id==='reverse-bay-right') {
-      for(const x of [-7,-4.9,4.9,7.3]) this.world.add(this.mark({x,y:-2.9,length:5.8,width:.05,heading:Math.PI/2},'#b4bfae'));
-      for(let x=-7;x<10;x+=2.2) this.world.add(this.mark({x,y:s.road?s.road.entryY+s.road.width:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
+    const mirror=s.side==='left'?-1:1;
+    const laneEdge=s.road ? s.road.entryY+mirror*s.road.width : mirror*6.3;
+    if(s.project==='reverse-bay') {
+      for(const x of [-7,-4.9,4.9,7.3]) this.world.add(this.mark({x,y:s.target.y,length:s.target.length,width:.05,heading:s.target.heading},'#b4bfae'));
+      for(let x=-7;x<10;x+=2.2) this.world.add(this.mark({x,y:laneEdge,length:1.1,width:.06,heading:0},'#b4bfae'));
     } else {
-      for(let x=-10;x<12;x+=2.2) this.world.add(this.mark({x,y:s.road?s.road.entryY+s.road.width:6.3,length:1.1,width:.06,heading:0},'#b4bfae'));
+      for(let x=-10;x<12;x+=2.2) this.world.add(this.mark({x,y:laneEdge,length:1.1,width:.06,heading:0},'#b4bfae'));
       for(const x of [-8.65,-3.95,3.95,8.65])this.world.add(this.mark({x,y:0,length:2.7,width:.05,heading:Math.PI/2},'#bcc4b4'));
     }
     const labelCanvas=document.createElement('canvas');labelCanvas.width=256;labelCanvas.height=128;
@@ -124,7 +126,7 @@ export class ParkingRenderer {
     const label=new THREE.Mesh(new THREE.PlaneGeometry(2.5,1.25),new THREE.MeshBasicMaterial({map:texture,transparent:true,depthWrite:false}));label.rotation.x=-Math.PI/2;label.position.set(s.target.x,.027,-s.target.y);this.world.add(label);
     // Planters sit outside the driving area and never change the collision geometry.
     for(const x of [v.minX+1,v.maxX-1]){
-      const y=v.minY-.3;this.world.add(box(1.5,.35,.7,'#778473',x,.175,-y));
+      const y=s.side==='left'?v.maxY+.3:v.minY-.3;this.world.add(box(1.5,.35,.7,'#778473',x,.175,-y));
       const shrub=new THREE.Mesh(new THREE.IcosahedronGeometry(.56,1),new THREE.MeshStandardMaterial({color:'#779469',roughness:1}));shrub.scale.set(1.2,.6,.65);shrub.position.set(x,.62,-y);shrub.castShadow=true;this.world.add(shrub);
     }
     const start=this.mark({x:s.spawn.x+spec.centerOffset*Math.cos(s.spawn.heading),y:s.spawn.y+spec.centerOffset*Math.sin(s.spawn.heading),length:spec.length+.6,width:spec.width+.45,heading:s.spawn.heading},'#dce7ba');

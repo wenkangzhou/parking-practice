@@ -9,8 +9,14 @@ export type Input = { drive: boolean; brake: boolean; left: boolean; right: bool
 export const emptyInput = (): Input => ({ drive: false, brake: false, left: false, right: false, center: false });
 export type Boundary = Rect & { id: string; entry?: boolean };
 export type Obstacle = Rect & { id: string; kind: 'car' | 'curb' | 'wall'; color?: string; height?: number };
+export type ParkingSide = 'left' | 'right';
+export type ParkingProject = 'parallel' | 'reverse-bay';
+export type ScenarioId = `${ParkingProject}-${ParkingSide}`;
+export const parkingSideLabel = { left: '左侧', right: '右侧' } as const;
+
 export type Scenario = {
-  id: 'parallel-right' | 'reverse-bay-right'; title: string; short: string; english: string; description: string;
+  id: ScenarioId; project: ParkingProject; side: ParkingSide;
+  title: string; short: string; english: string; description: string;
   spawn: Point & { heading: number }; target: Rect; obstacles: Obstacle[]; boundaries: Boundary[];
   view: { minX: number; maxX: number; minY: number; maxY: number }; tips: { title: string; text: string }[];
   road?:{preset:RoadWidthId;width:number;entryY:number;nearbyCars:boolean};
@@ -197,7 +203,9 @@ export class Simulation {
       return {kind:'success',title:'已经入位，可继续调整或提交',detail:'点击“停车完毕”后才会结束并评分'};
     }
     if(this.nearest.distance<=0.5) return {kind:'warning',title:'注意距离，慢一点调整',detail:'车身已接近障碍，留意车头和车尾的摆动'};
-    return {kind:'neutral',title:this.scenario.id==='parallel-right'?'倒入右侧车位，把车身摆正':'车尾先进库，车头朝向库口',detail:'用下方方向盘转向，按住行驶踏板移动'};
+    const side = parkingSideLabel[this.scenario.side];
+    const title = this.scenario.project==='parallel' ? `倒入${side}车位，把车身摆正` : `从${side}倒入，车头朝向库口`;
+    return {kind:'neutral',title,detail:'用下方方向盘转向，按住行驶踏板移动'};
   }
   step(input: Input, dt=STEP) {
     if(this.phase!=='ready'&&this.phase!=='running') return;

@@ -469,3 +469,38 @@
 @media(max-height:540px) and (min-width:761px){
   .workspace[data-coaching="true"] .session-stats {left:auto; right:15px; padding:5px 9px; gap:10px; font-size:10px;}
 }
+
+.parking-direction {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:12px;
+  margin-bottom:12px;
+  color:#bdcbb0;
+  font-size:13px;
+}
+.parking-direction-options {
+  display:flex;
+  gap:3px;
+  padding:3px;
+  border:1px solid #4e6246;
+  border-radius:8px;
+  background:#1f2d23;
+}
+.parking-direction-options button {
+  min-width:64px;
+  min-height:36px;
+  padding:5px 11px;
+  border-radius:5px;
+  color:#b5c7a5;
+  font-size:13px;
+}
+.parking-direction-options button[aria-pressed="true"] {
+  background:#d8eb93;
+  color:#25371e;
+  font-weight:600;
+}
+.workspace[data-parking-side="left"] .scenario-diagram {transform:scaleY(-1);}
+@media(max-width:760px){
+  .parking-direction-options button {min-height:44px;}
+}
