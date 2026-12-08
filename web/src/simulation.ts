@@ -30,13 +30,16 @@ export function corners(r: Rect): Point[] {
   return [[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b]) => ({ x: r.x + a * r.length / 2 * c - b * r.width / 2 * s, y: r.y + a * r.length / 2 * s + b * r.width / 2 * c }));
 }
 export function intersects(a: Rect, b: Rect, padding = 0): boolean {
-  const ac = corners(a), bc = corners(b);
-  for (const angle of [a.heading, a.heading + Math.PI/2, b.heading, b.heading + Math.PI/2]) {
-    const c = Math.cos(angle), s = Math.sin(angle);
-    const ap = ac.map(p => p.x*c+p.y*s), bp = bc.map(p => p.x*c+p.y*s);
-    if (Math.max(...ap) + padding < Math.min(...bp) || Math.max(...bp) + padding < Math.min(...ap)) return false;
-  }
-  return true;
+  // Test the separating axes using projected half-extents without allocating corners.
+  const dx = b.x - a.x, dy = b.y - a.y;
+  const ac = Math.cos(a.heading), as = Math.sin(a.heading);
+  const bc = Math.cos(b.heading), bs = Math.sin(b.heading);
+  const parallel = Math.abs(ac * bc + as * bs), perpendicular = Math.abs(ac * bs - as * bc);
+  const al = a.length / 2, aw = a.width / 2, bl = b.length / 2, bw = b.width / 2;
+  return Math.abs(dx * ac + dy * as) <= al + bl * parallel + bw * perpendicular + padding &&
+    Math.abs(-dx * as + dy * ac) <= aw + bl * perpendicular + bw * parallel + padding &&
+    Math.abs(dx * bc + dy * bs) <= bl + al * parallel + aw * perpendicular + padding &&
+    Math.abs(-dx * bs + dy * bc) <= bw + al * perpendicular + aw * parallel + padding;
 }
 function segmentDistance(p: Point, a: Point, b: Point) {
   const q=projectToSegment(p,a,b);

@@ -1,5 +1,5 @@
 import './style.css';
-import { CAR, STEP, Simulation, normalizeAngle, parkingSideLabel, type ParkingAssessment, type ParkingSide, type Input, type Scenario } from './simulation';
+import { CAR, STEP, Simulation, normalizeAngle, parkingSideLabel, type ParkingAssessment, type ParkingSide, type Input, type Scenario, type Vehicle } from './simulation';
 import { scenarios, scenarioForVehicle } from './scenarios';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
 import { ProximityAudio } from './proximity-audio';
@@ -7,6 +7,7 @@ import { DEFAULT_ROAD_WIDTH, ROAD_WIDTHS, type RoadWidthId } from './road-widths
 import { ParkingRenderer, type ViewMode } from './renderer';
 import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } from './steering';
 import { parkingCue, parkingSuggestions } from './parking-coach';
+import type { RouteStep } from './parking-route';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -27,6 +28,7 @@ const icons={
   target:svg('<circle cx="12" cy="12" r="8"/><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3"/>'),
   brake:svg('<circle cx="12" cy="12" r="6"/><path d="M5 5a10 10 0 0 0 0 14M19 5a10 10 0 0 1 0 14M9 12h6"/>'),
   guides:svg('<path d="M6 20c0-7 1-12 4-16M18 20c0-7-1-12-4-16M6 17h12M7 12h10M8 7h8"/>'),
+  route:svg('<circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><path d="M7 18h8a3 3 0 0 0 0-6H9a3 3 0 0 1 0-6h8"/>'),
 };
 const diagram=(parallel:boolean)=>`<svg class="scenario-diagram" viewBox="0 0 100 72" fill="none" aria-hidden="true"><path d="${parallel?'M10 24v39h80V24M33 24v39M67 24v39':'M10 18v45h80V18M33 18v45M67 18v45'}" stroke="#76867a" stroke-width="1.5"/><rect x="${parallel?'37':'39'}" y="${parallel?'33':'27'}" width="${parallel?'26':'22'}" height="${parallel?'18':'31'}" rx="4" fill="#d7eb98"/><path d="${parallel?'M51 28c0-15 23-15 33-15':'M50 23c0-12 18-13 34-13'}" stroke="#d7eb98" stroke-width="1.5" stroke-dasharray="3 3"/><rect x="14" y="32" width="15" height="25" rx="3" fill="#65766a"/><rect x="72" y="32" width="14" height="25" rx="3" fill="#65766a"/></svg>`;
 const steeringWheel=`<svg viewBox="0 0 200 200" fill="none" aria-hidden="true"><defs><linearGradient id="wheel-rim" x1="30" y1="18" x2="170" y2="185" gradientUnits="userSpaceOnUse"><stop stop-color="#687269"/><stop offset=".25" stop-color="#252e29"/><stop offset=".7" stop-color="#101713"/><stop offset="1" stop-color="#535e53"/></linearGradient><linearGradient id="wheel-metal" x1="100" y1="72" x2="100" y2="160" gradientUnits="userSpaceOnUse"><stop stop-color="#adb6a2"/><stop offset=".45" stop-color="#5e6e5b"/><stop offset="1" stop-color="#303d32"/></linearGradient></defs><circle cx="100" cy="100" r="83" fill="#131d17" stroke="#0b110d" stroke-width="25"/><circle cx="100" cy="100" r="81" stroke="url(#wheel-rim)" stroke-width="21"/><circle cx="100" cy="100" r="68" stroke="#768471" stroke-opacity=".35" stroke-width="2"/><path d="m23 76 57 11 9 23-65-13Zm154 0-57 11-9 23 65-13ZM87 119h26l-4 64H91Z" fill="url(#wheel-metal)" stroke="#243229" stroke-width="2"/><circle cx="100" cy="100" r="33" fill="#28372b" stroke="#0d160f" stroke-width="4"/><circle cx="100" cy="100" r="27" stroke="#728263"/><path d="M95 112V87h9a7 7 0 0 1 0 14h-9" stroke="#d8eb93" stroke-width="3" stroke-linecap="round"/><rect x="96" y="9" width="8" height="22" rx="3" fill="#d8eb93"/><path d="M39 47a79 79 0 0 1 39-24" stroke="#c8d0b8" stroke-opacity=".24" stroke-width="3" stroke-linecap="round"/></svg>`;
@@ -68,7 +70,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
     <section class="scene-column" aria-label="停车练习区域">
       <div class="scene-toolbar">
         <div class="scene-heading"><span class="field-dot"></span><span id="scene-label">右侧侧方停车 · SUV 预览</span><span class="preview-tag" id="preview-tag">3D PREVIEW</span></div>
-        <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><button class="guides-toggle practice-only active" data-action="guides" aria-label="预测辅助线" aria-pressed="true" title="切换预测辅助线（G）">${icons.guides}<span>辅助线</span></button><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
+        <div class="scene-actions"><div class="view-switch" aria-label="切换视角"><button data-view="top">${icons.top}<span>俯视</span></button><button data-view="outside" class="active">${icons.outside}<span>车外</span></button></div><button class="guides-toggle practice-only active" data-action="guides" aria-label="预测辅助线" aria-pressed="true" title="切换预测辅助线（G）">${icons.guides}<span>辅助线</span></button><button class="guides-toggle route-toggle practice-only" id="route-toggle" data-action="route" aria-pressed="false" aria-controls="route-panel" title="从当前位置查看参考路线">${icons.route}<span>停车路线</span></button><span class="toolbar-separator practice-only"></span><button class="icon-button practice-only" data-action="pause" aria-label="暂停练习" title="暂停（Esc）">${icons.pause}</button><button class="icon-button practice-only" data-action="reset" aria-label="重新练习" title="重练（T）">${icons.reset}</button></div>
       </div>
       <div class="stage" id="stage" tabindex="0" aria-label="驾驶操作区域，W 行驶，A D 转向，C 回正，空格刹车">
         <div id="world"></div>
@@ -87,7 +89,18 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="gear-control"><span class="control-label">挡位选择</span><div class="gear-buttons"><button data-gear="D" title="前进挡（1）" aria-label="切换前进挡"><span class="gear-letter">D</span><small>前进 <kbd>1</kbd></small><i class="gear-light" aria-hidden="true"></i></button><button data-gear="R" class="selected" title="倒车挡（2）" aria-label="切换倒车挡"><span class="gear-letter">R</span><small>倒车 <kbd>2</kbd></small><i class="gear-light" aria-hidden="true"></i></button></div><span class="gear-note">停稳后换挡</span></div>
         <div class="steering-control"><div class="wheel-display"><div class="steering-wheel" id="steering-wheel" role="slider" tabindex="0" aria-label="虚拟方向盘，拖动转向" aria-orientation="horizontal" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="方向已回正" aria-describedby="steering-hint"><span class="wheel-indicator" id="wheel-indicator">${steeringWheel}</span></div><span class="control-label" id="steering-label">方向已回正</span></div><div class="steering-buttons-wrap"><span id="steering-hint" class="steering-hint">半圈 180°，一圈 360°，打满 540°；均从回正位置算起，重复点击不累加。</span><div class="steer-buttons"><button class="hold-button" data-hold="left" aria-label="按住向左转向">${icons.wheel}<strong>左转</strong><kbd>A</kbd></button><button class="center-button" data-action="center" aria-label="方向回正">${icons.reset}<strong>回正</strong><kbd>C</kbd></button><button class="hold-button" data-hold="right" aria-label="按住向右转向">${icons.wheel}<strong>右转</strong><kbd>D</kbd></button></div><div class="steering-presets" role="group" aria-label="从回正设置方向盘角度">${[1,-1].flatMap(side=>STEERING_PRESETS.map(p=>`<button data-steering="${side*p.degrees}" aria-label="${side===1?'左':'右'}${p.label}" aria-pressed="false" title="从回正位置向${side===1?'左':'右'}转 ${p.degrees}°"><span>${side===1?'左':'右'}</span>${p.label}</button>`)).join('')}</div></div></div>
         <div class="pedal-control"><button class="brake-button hold-button" data-hold="brake" aria-label="按住刹车"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>刹车</strong><span class="pedal-note">按住制动 <kbd>空格</kbd></span></button><button class="drive-button hold-button" data-hold="drive" aria-label="按住行驶"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong id="drive-label">倒车</strong><span class="pedal-note">按住行驶 <kbd>W</kbd></span></button></div>
-        <div class="finish-row"><p id="finish-hint">可继续调整，停稳后确认停车。</p><button class="finish-button" id="finish-button" data-action="finish" aria-describedby="finish-hint">${icons.check}停车完毕</button></div>
+        <div class="finish-row">
+          <p id="finish-hint">可继续调整，停稳后确认停车。</p>
+          <div class="route-panel hidden" id="route-panel">
+            <div class="route-copy"><p id="route-step" role="status"></p><p id="route-detail"></p></div>
+            <div class="route-actions">
+              <button data-action="route-prev" id="route-prev" aria-label="上一段" title="上一段">${icons.left}</button>
+              <button data-action="route-next" id="route-next" aria-label="下一段" title="下一段">${icons.right}</button>
+              <button data-action="route-replan" id="route-replan" title="从当前位置重算路线">重算</button>
+            </div>
+          </div>
+          <button class="finish-button" id="finish-button" data-action="finish" aria-describedby="finish-hint">${icons.check}停车完毕</button>
+        </div>
       </section>
       <section class="review-panel hidden" id="review-panel" aria-label="停车现场复盘"><div class="review-heading"><div><strong id="review-title">停车现场</strong><p id="review-summary"></p></div><span class="review-lock">已结束 · 仅查看</span></div><div class="review-clearances">${[['front','车头前方净空'],['rear','车尾后方净空'],['left','车位左线余量'],['right','车位右线余量']].map(([id,label])=>`<div><span>${label}</span><strong id="clearance-${id}">—</strong></div>`).join('')}</div><p class="review-explanation">前后显示障碍净空，左右显示车位边线余量；超出车位会单独标出。可切换视角观察。</p><div class="review-actions"><button class="primary-button" data-action="show-result">返回评分</button><button class="quiet-button" data-action="reset">${icons.reset}再练一次</button></div></section>
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
@@ -109,6 +122,7 @@ let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);le
 const proximityAudio=new ProximityAudio();
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
+let routeOpen=false, routeSteps:RouteStep[]|undefined, routeIndex=0, routeWorker:Worker|undefined;
 const modeSelect=el<HTMLSelectElement>('practice-mode');
 modeSelect.addEventListener('change',updateHUD);
 let centerRequested=false;let accumulator=0,last=0,lastHUD=0,toastTimer=0;
@@ -124,6 +138,95 @@ function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA
 function toggleGuides(){if(reviewing)return;guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
 function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
 function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
+function updateRoutePanel(message='',detail=''){
+  const active=routeSteps?.[routeIndex];
+  const turn=active?.wheelDegrees ? describeSteering(wheelToSteering(active.wheelDegrees)).split(' · ')[0] : '回正';
+  text('route-step',active?`第 ${routeIndex+1} / ${routeSteps!.length} 段 · ${active.gear} ${active.gear==='D'?'前进':'倒车'} · ${turn} · 约 ${active.distance.toFixed(1)} m`:message);
+  text('route-detail',active?routeProgress(sim.vehicle,active):detail);
+  el('route-step').dataset.gear=active?.gear??'';
+  visible('route-panel',routeOpen);
+  visible('finish-hint',!routeOpen);
+  el('workspace').dataset.route=routeOpen?'on':'off';
+  el('workspace').dataset.routeVisible=String(!!active);
+  el('route-toggle').classList.toggle('active',routeOpen);
+  el('route-toggle').setAttribute('aria-pressed',String(routeOpen));
+  renderer?.setParkingRoute(routeSteps??[],routeIndex);
+}
+function stopRouteSearch(){routeWorker?.terminate();routeWorker=undefined;}
+function closeParkingRoute(){
+  if(!routeOpen)return;
+  stopRouteSearch();routeOpen=false;routeSteps=undefined;routeIndex=0;updateRoutePanel();
+}
+function nearRoutePose(vehicle:Vehicle, pose:Vehicle, distance:number, heading:number){
+  return Math.hypot(vehicle.x-pose.x,vehicle.y-pose.y)<=distance &&
+    Math.abs(normalizeAngle(vehicle.heading-pose.heading))<=heading;
+}
+function routeProgress(vehicle:Vehicle, step:RouteStep){
+  let closest=.28, remaining=0, distanceToEnd=0;
+  let onSegment=false, next:Vehicle|undefined;
+  for(let i=step.poses.length-1;i>=0;i--){
+    const pose=step.poses[i];
+    if(next)distanceToEnd+=Math.hypot(next.x-pose.x,next.y-pose.y);
+    next=pose;
+    const distance=Math.hypot(vehicle.x-pose.x,vehicle.y-pose.y);
+    if(distance>closest||Math.abs(normalizeAngle(vehicle.heading-pose.heading))>.12)continue;
+    closest=distance;remaining=distanceToEnd;onSegment=true;
+  }
+  const stop=routeIndex+1;
+  if(!onSegment)return `对照场内车框，沿高亮线到 ${stop} 号点停稳。`;
+  if(remaining>.15)return `还需约 ${remaining.toFixed(1)} m，到 ${stop} 号点停稳。`;
+  if(!sim.canConfirm)return `接近 ${stop} 号点，松开踏板或刹车。`;
+  return routeIndex===routeSteps!.length-1?'接近最后停点，检查入位后可确认停车。':`接近 ${stop} 号点，停稳后可查看下一段。`;
+}
+function requestParkingRoute(){
+  if(!canDrive())return;
+  if(!sim.canConfirm||inputs().drive){toast('先松开踏板或刹车停稳，再查看路线');return;}
+  stopRouteSearch();routeOpen=true;routeSteps=undefined;routeIndex=0;
+  setView('top');
+  updateRoutePanel('正在计算停车路线…','从当前车身位置和朝向开始。');
+  updateHUD();
+  const from={...sim.vehicle};
+  const unavailable=()=>{
+    updateRoutePanel('当前位置暂时没算出路线','观察车身四周余量，慢挪一点，再停稳重算。');
+    updateHUD();
+  };
+  try {
+    const worker=new Worker(new URL('./parking-route-worker.ts',import.meta.url),{type:'module'});
+    routeWorker=worker;
+    worker.onmessage=(event:MessageEvent<RouteStep[]|null>)=>{
+      if(routeWorker!==worker)return;
+      stopRouteSearch();
+      if(!nearRoutePose(sim.vehicle,from,.12,.05)) {
+        updateRoutePanel('车身位置已变化','停稳后点“重算”，从现在的位置重新规划。');
+      } else if(event.data===null) {
+        unavailable();
+        return;
+      } else if(event.data.length===0) {
+        updateRoutePanel('车身已停正并完整入位','满意后可以点“停车完毕”评分。');
+      } else {
+        routeSteps=event.data;
+        updateRoutePanel();
+      }
+      updateHUD();
+    };
+    worker.onerror=()=>{
+      if(routeWorker!==worker)return;
+      stopRouteSearch();
+      unavailable();
+    };
+    worker.postMessage({vehicle:from,scenario:current});
+    el('stage').focus({preventScroll:true});
+  } catch {
+    stopRouteSearch();
+    unavailable();
+  }
+}
+function selectRouteStep(offset:number){
+  if(!routeSteps)return;
+  routeIndex=Math.max(0,Math.min(routeSteps.length-1,routeIndex+offset));
+  updateRoutePanel();updateHUD();
+  el('stage').focus({preventScroll:true});
+}
 function showError(){clearInputs();if(screen==='practice')sim.pause();visible('error-overlay',true);}
 try {renderer=new ParkingRenderer(el('world'),showError);renderer.setScenario(current,modelId);setView('outside');}
 catch(error){console.error('3D scene initialization failed',error);showError();}
@@ -164,6 +267,10 @@ function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
   else if(name==='guides')toggleGuides();
+  else if(name==='route'){if(routeOpen){closeParkingRoute();updateHUD();el('stage').focus({preventScroll:true});}else requestParkingRoute();}
+  else if(name==='route-replan')requestParkingRoute();
+  else if(name==='route-prev')selectRouteStep(-1);
+  else if(name==='route-next')selectRouteStep(1);
   else if(name==='inspect')inspectResult();
   else if(name==='show-result'){if(sim.result)showResult(sim.result);}
   else if(name==='finish'){if(sim.confirmParking()){clearInputs();updateHUD();}else toast('请先停稳，再确认停车');}
@@ -264,9 +371,10 @@ function inspectResult(){
   }
   updateHUD();el('stage').focus({preventScroll:true});
 }
-function closeResult(){el<HTMLDialogElement>('result-dialog').close();presentedResult=undefined;reviewing=false;el('workspace').dataset.review='off';visible('review-panel',false);renderer?.setReview(false);}
+function closeResult(){closeParkingRoute();el<HTMLDialogElement>('result-dialog').close();presentedResult=undefined;reviewing=false;el('workspace').dataset.review='off';visible('review-panel',false);renderer?.setReview(false);}
 el<HTMLDialogElement>('result-dialog').addEventListener('cancel',event=>event.preventDefault());
 function showResult(result:ParkingAssessment){
+  closeParkingRoute();
   reviewing=false;el('workspace').dataset.review='off';visible('review-panel',false);renderer?.setReview(false);
   presentedResult=result;const failed=result.reason==='collision';
   text('result-title',failed?'发生碰撞，练习结束':result.qualified?'这一把，停好了。':'停车已提交，再看一眼。');
@@ -290,7 +398,12 @@ function showResult(result:ParkingAssessment){
 function updateHUD(){
   if(screen!=='practice')return;
   const v=sim.vehicle,nearest=sim.nearest;
-  const coaching = modeSelect.value === 'guided' && canDrive() ? parkingCue(sim) : undefined;
+  if(canDrive()&&routeSteps&&!routeSteps.some(step=>step.poses.some(pose=>nearRoutePose(v,pose,.38,.16)))){
+    routeSteps=undefined;
+    updateRoutePanel('已偏离参考路线','停稳后点“重算”，用当前位置重新规划。');
+  }
+  if(routeSteps)text('route-detail',routeProgress(v,routeSteps[routeIndex]));
+  const coaching = modeSelect.value === 'guided' && canDrive() && !routeSteps ? parkingCue(sim) : undefined;
   const f = coaching ?? sim.feedback;
   el('workspace').dataset.coaching = String(!!coaching);
   visible('coach-step', !!coaching);
@@ -304,8 +417,8 @@ function updateHUD(){
   const wheelDegrees=steeringToWheel(v.steering);
   el('wheel-indicator').style.transform=`rotate(${-wheelDegrees}deg)`;text('drive-label',v.gear==='R'?'倒车':'前进');
   document.querySelectorAll<HTMLButtonElement>('[data-steering]').forEach(button=>{const active=Math.abs(wheelDegrees-Number(button.dataset.steering))<1;button.classList.toggle('selected',active);button.setAttribute('aria-pressed',String(active));});
-  const collision=guidesEnabled?renderer?.guidePrediction?.collision:undefined;
-  text('guide-status',guidesEnabled?(collision?`预计${v.gear==='R'?'后退':'前进'} ${collision.distance.toFixed(1)} m 触碰障碍`:`${v.gear} ${v.gear==='R'?'倒车':'前进'} · 黄线预测，白虚线回正`):'辅助线关闭 · 拖动方向盘转向');
+  const collision=guidesEnabled&&!routeSteps?renderer?.guidePrediction?.collision:undefined;
+  text('guide-status',routeSteps?'蓝线前进 · 绿线倒车':guidesEnabled?(collision?`预计${v.gear==='R'?'后退':'前进'} ${collision.distance.toFixed(1)} m 触碰障碍`:`${v.gear} ${v.gear==='R'?'倒车':'前进'} · 黄线预测，白虚线回正`):'辅助线关闭 · 拖动方向盘转向');
   el('guide-status').dataset.risk=String(!!collision);
   wheel.setAttribute('aria-valuenow',String(-percent));wheel.setAttribute('aria-valuetext',el('steering-label').textContent!);
   const activeInputs=inputs();document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{const pressed=activeInputs[button.dataset.hold as HoldAction];button.classList.toggle('is-held',pressed);button.setAttribute('aria-pressed',String(pressed));});
@@ -313,6 +426,12 @@ function updateHUD(){
   const paused=sim.phase==='paused',ended=sim.phase==='completed'||sim.phase==='failed';visible('overlay',paused);visible('pause-card',paused);
   document.querySelectorAll<HTMLButtonElement>('.control-deck button').forEach(button=>button.disabled=paused||ended);
   el<HTMLButtonElement>('finish-button').disabled=!sim.canConfirm;
+  el<HTMLButtonElement>('route-toggle').disabled=ended||paused;
+  visible('route-prev',!!routeSteps&&routeSteps.length>1);
+  visible('route-next',!!routeSteps&&routeSteps.length>1);
+  el<HTMLButtonElement>('route-prev').disabled=!canDrive()||routeIndex===0;
+  el<HTMLButtonElement>('route-next').disabled=!canDrive()||routeIndex>=(routeSteps?.length??0)-1;
+  el<HTMLButtonElement>('route-replan').disabled=!canDrive()||!!routeWorker;
   document.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled=ended;
   document.querySelector<HTMLButtonElement>('[data-action="guides"]')!.disabled=reviewing;
   text('finish-hint',paused?'继续练习后可确认停车':ended?'本次练习已结束':sim.canConfirm?'可继续调整，满意后点击“停车完毕”。':'请松开行驶踏板或刹车停稳后提交。');

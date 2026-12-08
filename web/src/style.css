@@ -504,3 +504,36 @@
 @media(max-width:760px){
   .parking-direction-options button {min-height:44px;}
 }
+.parking-route-overlay {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden;}
+.parking-route-overlay text {font:600 12px system-ui,sans-serif; text-anchor:middle; dominant-baseline:central;}
+.route-toggle {color:#b5dcda; border-color:#587a71;}
+.route-toggle:hover, .route-toggle.active {color:#cbf4e8; background:#344d43; border-color:#8bbcaa;}
+.route-toggle:disabled {opacity:.45;}
+.route-panel {display:flex; align-items:center; justify-content:space-between; gap:9px 16px; flex:1; min-width:0;}
+.route-copy #route-step {font-size:13px; font-weight:600; color:#dcf2e5;}
+#route-step[data-gear="D"] {color:#a3e1ff;}
+#route-step[data-gear="R"] {color:#b3f0bf;}
+.route-actions {display:flex; gap:5px; flex-shrink:0;}
+.route-actions button {display:grid; place-items:center; min-width:36px; min-height:38px; padding:5px 8px; border:1px solid #567069; border-radius:7px; background:#2b4138; color:#d1ece0; font-size:12px; white-space:nowrap;}
+.route-actions button .icon {width:16px; height:16px;}
+.route-actions button:hover:not(:disabled) {background:#38574a; border-color:#8bbcaa;}
+.route-actions button:disabled {opacity:.46; cursor:default;}
+.workspace[data-route-visible="true"] .feedback[data-kind="neutral"] {display:none;}
+@media (max-width:760px) {
+  .route-toggle .icon {display:none;}
+  .route-panel {flex-wrap:wrap; gap:4px 8px;}
+  .route-copy #route-step {font-size:12px;}
+  .route-actions button {min-width:38px; min-height:34px;}
+  .workspace[data-route-visible="true"] .session-stats {display:none;}
+  .workspace[data-route-visible="true"] #world {bottom:34px;}
+  .workspace[data-route-visible="true"] .control-deck {padding-top:8px; padding-bottom:11px;}
+  .workspace[data-route-visible="true"] .control-deck .gear-buttons button,
+  .workspace[data-route-visible="true"] .control-deck .pedal-control button {height:48px;}
+}
+@media (max-height:540px) and (min-width:761px) {
+  .route-panel {flex-direction:column; align-items:stretch; gap:4px;}
+  .route-copy #route-step {font-size:11px;}
+  .route-actions {gap:3px;}
+  .route-actions button {min-width:0; min-height:28px; padding:4px 5px;}
+  .route-actions button .icon {width:13px; height:13px;}
+}
