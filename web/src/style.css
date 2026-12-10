@@ -511,6 +511,14 @@
 .route-toggle:disabled {opacity:.45;}
 .route-panel {display:flex; align-items:center; justify-content:space-between; gap:9px 16px; flex:1; min-width:0;}
 .route-copy #route-step {font-size:13px; font-weight:600; color:#dcf2e5;}
+.route-modes {display:flex; gap:5px; margin-bottom:6px;}
+.route-modes button {min-height:32px; padding:4px 9px; border:1px solid #536b5f; border-radius:6px; color:#b8cec0; font-size:12px; white-space:nowrap;}
+.route-modes button[aria-pressed="true"] {background:#3a5949; color:#e4f4d9; border-color:#8bbcaa;}
+.route-copy #route-note {color:#d4deb7;}
+.curb-readouts {display:grid; grid-template-columns:1fr; gap:7px; border-top:1px solid #53644766; padding:9px 0 4px; color:#a4b497; font-size:11px;}
+.curb-readouts span {display:flex; align-items:baseline; justify-content:space-between; gap:6px; white-space:nowrap;}
+.curb-readouts strong {color:#dde7cf; font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;}
+.curb-readouts strong[data-near="true"] {color:#ffb39c;}
 #route-step[data-gear="D"] {color:#a3e1ff;}
 #route-step[data-gear="R"] {color:#b3f0bf;}
 .route-actions {display:flex; gap:5px; flex-shrink:0;}
@@ -529,6 +537,12 @@
   .workspace[data-route-visible="true"] .control-deck {padding-top:8px; padding-bottom:11px;}
   .workspace[data-route-visible="true"] .control-deck .gear-buttons button,
   .workspace[data-route-visible="true"] .control-deck .pedal-control button {height:48px;}
+  .workspace[data-project="parallel"] .telemetry {height:56px; flex-wrap:wrap; align-content:center; gap:4px 10px;}
+  .curb-readouts {flex:0 0 100%; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; padding:3px 0 0; font-size:10px;}
+  .curb-readouts strong {font-size:11px;}
+  .workspace[data-project="parallel"][data-route-visible="true"] #world {bottom:56px;}
+  .workspace[data-project="parallel"][data-route="on"] .stage {min-height:155px; flex-shrink:0;}
+  .workspace[data-project="parallel"][data-route="on"] .scene-column {overflow-y:auto;}
 }
 @media (max-height:540px) and (min-width:761px) {
   .route-panel {flex-direction:column; align-items:stretch; gap:4px;}
@@ -536,4 +550,8 @@
   .route-actions {gap:3px;}
   .route-actions button {min-width:0; min-height:28px; padding:4px 5px;}
   .route-actions button .icon {width:13px; height:13px;}
+  .workspace[data-project="parallel"][data-route="on"] .control-deck {grid-template-columns:90px minmax(260px,1fr) 150px;}
+  .workspace[data-project="parallel"][data-route="on"] .finish-row {grid-column:1/-1; grid-row:2; flex-direction:row; padding:5px 0 0; border-left:0; border-top:1px solid #46573b;}
+  .workspace[data-project="parallel"][data-route="on"] .route-panel {flex-direction:row; align-items:center;}
+  .workspace[data-project="parallel"][data-route="on"] .finish-button {width:auto;}
 }
