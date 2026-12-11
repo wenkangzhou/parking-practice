@@ -555,3 +555,86 @@
   .workspace[data-project="parallel"][data-route="on"] .route-panel {flex-direction:row; align-items:center;}
   .workspace[data-project="parallel"][data-route="on"] .finish-button {width:auto;}
 }
+
+/* Portrait practice keeps the route and driving controls below the unobstructed scene. */
+@media (max-width:760px) and (orientation:portrait) {
+  #app:has(.workspace[data-screen="practice"]) .app-header {
+    height:80px;
+    grid-template-rows:repeat(2,32px);
+    gap:4px 6px;
+    padding:6px 12px;
+  }
+  #app:has(.workspace[data-screen="practice"]) .app-header :is(select,button) {min-height:32px;}
+  #app:has(.workspace[data-screen="practice"]) .brand-symbol {width:32px; height:32px;}
+
+  .workspace[data-screen="practice"] {
+    --telemetry-height:30px;
+    height:auto;
+    min-height:calc(100dvh - 80px);
+    padding:6px 8px;
+  }
+  .workspace[data-screen="practice"][data-project="parallel"] {--telemetry-height:48px;}
+  .workspace[data-screen="practice"] .scene-column,
+  .workspace[data-screen="practice"][data-route="on"] .scene-column {overflow:hidden;}
+  .workspace[data-screen="practice"] .scene-toolbar {height:42px; min-height:42px; padding-inline:8px;}
+  .workspace[data-screen="practice"] .scene-column .stage {min-height:132px; flex-shrink:0;}
+  .workspace[data-screen="practice"] .scene-column #world {bottom:var(--telemetry-height);}
+  .workspace[data-screen="practice"] .telemetry {height:var(--telemetry-height); padding:3px 8px; gap:2px 8px;}
+  .workspace[data-screen="practice"] .session-stats,
+  .workspace[data-route-visible="true"] .feedback[data-kind="success"] {display:none;}
+
+  .workspace[data-screen="practice"] .control-deck {
+    grid-template-columns:64px minmax(0,1fr) minmax(86px,30%);
+    gap:6px;
+    padding:7px 8px 9px;
+  }
+  .control-deck .deck-heading,
+  .control-deck .gear-control > .control-label,
+  .control-deck .gear-note,
+  #finish-hint {display:none;}
+  .workspace[data-screen="practice"] .control-deck :is(.gear-buttons,.pedal-control) button {
+    height:44px;
+    min-height:44px;
+  }
+  .control-deck .gear-buttons {gap:5px; margin-top:0;}
+  .control-deck .gear-buttons button {width:100%; padding:4px 6px; gap:5px;}
+  .control-deck .gear-letter {font-size:20px;}
+  .control-deck .gear-buttons small {font-size:10px;}
+  .control-deck .wheel-display .control-label {margin-top:2px;}
+  .steering-wheel {width:68px; height:68px;}
+  .control-deck .pedal-control {gap:5px;}
+  .control-deck .pedal-control button {padding:4px 6px; column-gap:4px;}
+  .control-deck .pedal-face {height:30px;}
+  .control-deck .pedal-control strong {font-size:13px;}
+
+  .steering-presets {
+    grid-row:3;
+    grid-template-columns:repeat(6,minmax(0,1fr));
+    gap:4px;
+  }
+  .steering-presets button {min-width:0; padding-inline:1px; font-size:12px;}
+  .steering-presets button span {margin-right:1px;}
+  .control-deck .steer-buttons {grid-area:4 / 1 / 5 / 3; gap:4px;}
+  .control-deck .steer-buttons button {min-width:0; padding-inline:2px; gap:3px;}
+  .control-deck .steer-buttons button .icon {width:14px; height:14px;}
+  .control-deck .finish-row {display:contents;}
+  .control-deck .finish-button {grid-area:4 / 3; align-self:stretch; font-size:12px; padding:4px;}
+  .control-deck .finish-button .icon {width:14px; height:14px;}
+
+  .route-panel {
+    grid-area:1 / 1 / 2 / -1;
+    display:grid;
+    grid-template-columns:minmax(0,1fr) auto;
+    align-items:center;
+    gap:2px 6px;
+    padding-bottom:5px;
+    border-bottom:1px solid #46573b;
+  }
+  .route-copy {display:contents;}
+  .route-modes {grid-area:1 / 1; gap:4px; margin:0;}
+  .route-modes button {min-height:34px; padding:4px 6px; font-size:11px;}
+  .route-actions {grid-area:1 / 2; gap:4px;}
+  .route-actions button {min-width:34px; padding-inline:5px;}
+  .route-copy p {grid-column:1/-1; line-height:1.35;}
+  .route-modes.hidden + #route-step {grid-area:1 / 1;}
+}
