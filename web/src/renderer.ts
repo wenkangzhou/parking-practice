@@ -4,9 +4,11 @@ import { ParkingGuides } from './guides-renderer';
 import { CollisionMarker } from './collision-marker';
 import { ParkingRouteOverlay } from './parking-route-overlay';
 import type { RouteStep } from './parking-route';
+import type { ReplayFrame } from './replay';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId, type VehicleSpec } from './vehicles';
 
 export type ViewMode='top'|'outside';
+type RenderState=Pick<Simulation,'inside'|'angleError'|'collision'|'collisionVisible'>&{lines:ReadonlySet<string>};
 const asphalt=()=>{
   const c=document.createElement('canvas');c.width=128;c.height=128;
   const ctx=c.getContext('2d')!;ctx.fillStyle='#505d58';ctx.fillRect(0,0,128,128);
@@ -64,6 +66,7 @@ export class ParkingRenderer {
   private dirty=true;
   private lastSignature='';
   private proximityOutline?:THREE.LineLoop;
+  private replayTrail?:THREE.Line<THREE.BufferGeometry,THREE.LineBasicMaterial>;
   private proximityId='';
   private guides:ParkingGuides;
   private collisionMarker:CollisionMarker;
@@ -93,7 +96,7 @@ export class ParkingRenderer {
     const textures=new Set<THREE.Texture>(),materials=new Set<THREE.Material>(),geometries=new Set<THREE.BufferGeometry>();
     this.world.traverse(o=>{if(o instanceof THREE.Mesh||o instanceof THREE.Line){geometries.add(o.geometry);const ms=Array.isArray(o.material)?o.material:[o.material];ms.forEach(m=>{materials.add(m);const map=(m as THREE.MeshStandardMaterial).map;if(map)textures.add(map);});}});
     geometries.forEach(g=>g.dispose());materials.forEach(m=>m.dispose());textures.forEach(t=>t.dispose());this.world.clear();this.boundaryMeshes.clear();this.obstacleMeshes.clear();
-    this.proximityOutline=undefined;this.proximityId='';
+    this.proximityOutline=undefined;this.proximityId='';this.replayTrail=undefined;
   }
   setScenario(s:Scenario,modelId:VehicleModelId=DEFAULT_VEHICLE) {
     this.clearWorld();this.scenario=s;this.guides.reset();this.collisionMarker.reset();
@@ -143,6 +146,26 @@ export class ParkingRenderer {
   setGuides(enabled:boolean){this.guidesEnabled=enabled;this.dirty=true;}
   setParkingRoute(steps:readonly RouteStep[],selected:number){this.routeOverlay.setRoute(steps,selected);this.dirty=true;}
   setReview(enabled:boolean){this.reviewing=enabled;this.dirty=true;}
+  setReplayTrail(frames:readonly ReplayFrame[]){
+    if(this.replayTrail){
+      this.replayTrail.removeFromParent();
+      this.replayTrail.geometry.dispose();
+      this.replayTrail.material.dispose();
+      this.replayTrail=undefined;
+    }
+    if(frames.length>1){
+      const points=frames.map(({vehicle})=>{
+        const body=carRect(vehicle);
+        return new THREE.Vector3(body.x,.045,-body.y);
+      });
+      this.replayTrail=new THREE.Line(
+        new THREE.BufferGeometry().setFromPoints(points),
+        new THREE.LineBasicMaterial({color:'#a8e0d7',transparent:true,opacity:.88}),
+      );
+      this.world.add(this.replayTrail);
+    }
+    this.dirty=true;
+  }
   get guidePrediction(){return this.guides.prediction;}
   highlightObstacle(id:string) {
     if(id===this.proximityId)return;
@@ -165,22 +188,22 @@ export class ParkingRenderer {
     const distance=Math.max(width/(2*Math.tan(THREE.MathUtils.degToRad(18))*aspect),height/(2*Math.tan(THREE.MathUtils.degToRad(18))))*1.28;
     this.outside.position.set(cx+distance*.20,distance*.88,-cy+distance*.58);this.outside.lookAt(cx,0,-cy);this.outside.updateProjectionMatrix();
   }
-  render(vehicle:Vehicle,simulation?:Simulation) {
+  render(vehicle:Vehicle,state?:RenderState) {
     if(!this.alive||!this.scenario)return;
-    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!simulation,this.guidesEnabled,this.reviewing,simulation?.collisionVisible,simulation?.phase,simulation?.inside?1:0,...(simulation?.lines||[])].join('|');
+    const signature=[vehicle.modelId,vehicle.x,vehicle.y,vehicle.heading,vehicle.steering,vehicle.gear,!!state,this.guidesEnabled,this.reviewing,state?.collisionVisible,state?.collision?.obstacleId,state?.inside?1:0,...(state?.lines||[])].join('|');
     if(!this.dirty&&signature===this.lastSignature)return;
     const redrawOverlay=this.dirty;
     this.dirty=false;this.lastSignature=signature;
     const body=carRect(vehicle);this.activeCar.group.position.set(body.x,0,-body.y);this.activeCar.group.rotation.y=vehicle.heading;
     this.activeCar.frontWheels.forEach(w=>w.rotation.y=vehicle.steering);
-    const feedback=simulation?(simulation.collisionVisible||simulation.lines.size?'danger':(simulation.inside&&simulation.angleError<=5*Math.PI/180)?'success':'neutral'):undefined;
+    const feedback=state?(state.collisionVisible||state.lines.size?'danger':(state.inside&&state.angleError<=5*Math.PI/180)?'success':'neutral'):undefined;
     (this.targetMesh.material as THREE.MeshBasicMaterial).color.set(feedback==='danger'?'#f28b72':feedback==='success'?'#d9f38b':'#d1ed89');
-    for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(simulation?.lines.has(id)?'#ff9377':'#e8edda');
+    for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(state?.lines.has(id)?'#ff9377':'#e8edda');
     const camera=this.mode==='top'?this.top:this.outside;
-    this.guides.show(!!simulation&&this.guidesEnabled&&!this.reviewing&&!this.routeOverlay.visible);
+    this.guides.show(!!state&&this.guidesEnabled&&!this.reviewing&&!this.routeOverlay.visible);
     this.guides.update(vehicle,this.scenario.obstacles,camera,this.container.clientWidth,this.container.clientHeight);
     if(redrawOverlay)this.routeOverlay.draw(camera,this.container.clientWidth,this.container.clientHeight);
-    this.collisionMarker.update(simulation?.collision,camera,this.container.clientWidth,this.container.clientHeight);
+    this.collisionMarker.update(state?.collision,camera,this.container.clientWidth,this.container.clientHeight);
     this.renderer.render(this.scene,camera);
   }
   destroy() {this.alive=false;this.resizeObserver.disconnect();this.renderer.domElement.removeEventListener('webglcontextlost',this.contextLost);this.clearWorld();this.guides.destroy();this.routeOverlay.destroy();this.collisionMarker.destroy();this.renderer.dispose();this.renderer.domElement.remove();}

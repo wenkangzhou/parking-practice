@@ -638,3 +638,41 @@
   .route-copy p {grid-column:1/-1; line-height:1.35;}
   .route-modes.hidden + #route-step {grid-area:1 / 1;}
 }
+
+.result-view-actions {display:flex; gap:8px; margin-bottom:11px;}
+.result-view-actions .inspect-button {width:auto; flex:1; margin:0; padding:7px 5px;}
+.workspace[data-replay="on"] :is(.telemetry,.guides-toggle) {display:none;}
+.workspace[data-replay="on"] .scene-column #world {bottom:0;}
+.replay-panel {
+  flex-shrink:0;
+  padding:14px 20px;
+  border-top:1px solid #52664e;
+  background:linear-gradient(180deg,#25372d,#1c2a22);
+  color:#dce9cd;
+  --replay-collision:#ffad98;
+  --replay-crossing:#efd18a;
+}
+.replay-heading {display:flex; align-items:baseline; justify-content:space-between; gap:8px;}
+.replay-heading h2 {margin:0; font-size:16px; font-weight:600;}
+#replay-vehicle {font-size:12px; color:#b5cdb9; font-variant-numeric:tabular-nums;}
+.replay-notice {margin:5px 0 0; font-size:12px; line-height:1.45; color:#a8e0d7;}
+.replay-notice[data-kind="collision"] {color:var(--replay-collision);}
+.replay-notice[data-kind="crossing"] {color:var(--replay-crossing);}
+.replay-scrubber {position:relative;}
+#replay-progress {display:block; width:100%; height:38px; margin:0; accent-color:#d8eb93; cursor:pointer;}
+.replay-ticks {position:absolute; inset:calc(50% + 7px) 8px auto; pointer-events:none;}
+.replay-ticks i {position:absolute; width:3px; height:6px; transform:translateX(-50%); border-radius:2px; background:var(--replay-crossing);}
+.replay-ticks i[data-kind="collision"] {background:var(--replay-collision);}
+.replay-actions {display:flex; align-items:center; gap:10px;}
+.replay-actions .quiet-button {min-height:42px; margin-left:auto; padding:6px 4px; font-size:13px;}
+.replay-play {display:flex; align-items:center; justify-content:center; gap:5px; min-width:74px; min-height:42px; padding:7px 9px; border-radius:8px; background:#d8eb93; color:#293a24; font-size:13px; font-weight:600;}
+.replay-play .icon {width:16px; height:16px;}
+.replay-time {color:#c5d6ba; font-size:12px; font-variant-numeric:tabular-nums; white-space:nowrap;}
+.replay-events {display:flex; gap:5px; overflow-x:auto; margin-top:7px; padding:2px 2px 4px;}
+.replay-events button {flex-shrink:0; min-height:32px; padding:3px 7px; border:1px solid #75684e; border-radius:6px; color:var(--replay-crossing); background:#343529; font-size:11px; font-variant-numeric:tabular-nums;}
+.replay-events button[data-kind="collision"] {border-color:#916658; color:var(--replay-collision); background:#41302b;}
+@media(max-width:760px){
+  .replay-panel {padding:10px 12px;}
+  .replay-heading h2 {font-size:14px;}
+  .replay-notice,#replay-vehicle {font-size:11px;}
+}

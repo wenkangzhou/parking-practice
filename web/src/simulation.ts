@@ -1,5 +1,6 @@
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
 import type { RoadWidthId } from './road-widths';
+import { ParkingReplay } from './replay';
 export const CAR = VEHICLE_MODELS.sedan;
 export const STEP = 1 / 60;
 export type Point = { x: number; y: number };
@@ -159,6 +160,7 @@ export function assessParking(body:Rect,target:Rect,crossings:number,reason:Park
 }
 export type Phase='ready'|'running'|'paused'|'completed'|'failed';
 export class Simulation {
+  readonly replay=new ParkingReplay();
   vehicle: Vehicle;
   phase: Phase='ready';
   elapsed=0; collisions=0; crossings=0;
@@ -166,21 +168,29 @@ export class Simulation {
   collision?:CollisionContact;
   blocked=false; collisionVisible=false; lines=new Set<string>();
   private priorPhase: 'ready'|'running'='ready';
-  constructor(public scenario: Scenario,public readonly modelId:VehicleModelId=DEFAULT_VEHICLE) { this.vehicle={...scenario.spawn,modelId,gear:'R',speed:0,steering:0}; }
+  constructor(public scenario: Scenario,public readonly modelId:VehicleModelId=DEFAULT_VEHICLE) {
+    this.vehicle={...scenario.spawn,modelId,gear:'R',speed:0,steering:0};
+    this.captureReplay(true);
+  }
   reset() {
     this.vehicle={...this.scenario.spawn,modelId:this.modelId,gear:'R',speed:0,steering:0};
     this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.result=undefined;this.collision=undefined;
     this.lines.clear();this.blocked=false;this.collisionVisible=false;
+    this.replay.reset();this.captureReplay(true);
   }
   pause() {
     if(this.phase!=='ready' && this.phase!=='running') return;
     this.priorPhase=this.phase;this.phase='paused';this.vehicle.speed=0;
+    this.captureReplay(true);
   }
   resume() { if(this.phase==='paused') this.phase=this.priorPhase; }
   setGear(gear: 'D'|'R') {
     if(this.phase!=='ready'&&this.phase!=='running') return false;
     if(Math.abs(this.vehicle.speed)>0.02) return false;
-    this.vehicle.gear=gear;this.vehicle.speed=0;this.blocked=true; return true;
+    const changed=this.vehicle.gear!==gear;
+    this.vehicle.gear=gear;this.vehicle.speed=0;this.blocked=true;
+    if(changed) this.captureReplay(true);
+    return true;
   }
   get angleError() { return Math.abs(normalizeAngle(this.vehicle.heading-this.scenario.target.heading)); }
   get inside() { return isInside(carRect(this.vehicle),this.scenario.target); }
@@ -190,7 +200,11 @@ export class Simulation {
     if(!this.canConfirm)return false;
     this.vehicle.speed=0;this.phase='completed';
     this.result=assessParking(carRect(this.vehicle),this.scenario.target,this.crossings);
+    this.captureReplay(true);
     return true;
+  }
+  private captureReplay(force=false, crossed?:readonly string[]) {
+    this.replay.capture({time:this.elapsed, vehicle:this.vehicle, lines:this.lines, collision:this.collision, force, crossed});
   }
   get nearest() {
     const body=carRect(this.vehicle);
@@ -234,7 +248,7 @@ export class Simulation {
     this.vehicle=next;
     const body=carRect(next);
     const currentLines=new Set<string>();
-    let newLine=false;
+    const crossedLines:string[]=[];
     for(const b of this.scenario.boundaries) {
       if(b.entry) continue;
       let touched=false;
@@ -242,13 +256,17 @@ export class Simulation {
         const t=i/3;
         if(intersects(carRect({...next,x:before.x+(next.x-before.x)*t,y:before.y+(next.y-before.y)*t,heading:before.heading+normalizeAngle(next.heading-before.heading)*t}),b)) touched=true;
       }
-      if(touched&&!this.lines.has(b.id)) newLine=true;
+      if(touched&&!this.lines.has(b.id)) crossedLines.push(b.id);
       if(intersects(body,b)) currentLines.add(b.id);
     }
-    if(newLine) this.crossings++;
+    if(crossedLines.length) this.crossings++;
+    if(this.phase==='ready'&&Math.hypot(next.x-before.x,next.y-before.y)>1e-7) {
+      this.replay.capture({time:0, vehicle:before, lines:this.lines, force:true});
+      this.phase='running';
+    }
     this.lines=currentLines;
-    if(this.phase==='ready'&&Math.hypot(next.x-before.x,next.y-before.y)>1e-7) this.phase='running';
     if(this.phase==='running') this.elapsed+=dt;
     if(hit.length){this.phase='failed';this.vehicle.speed=0;this.result=assessParking(body,this.scenario.target,this.crossings,'collision');}
+    if(this.phase!=='ready') this.captureReplay(false,crossedLines);
   }
 }
