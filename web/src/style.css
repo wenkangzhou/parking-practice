@@ -91,6 +91,26 @@
   box-shadow:inset 0 2px 5px #08120a66,0 2px 0 #0b160f,0 3px 0 #9bad7a66;
 }
 .control-deck .hold-button.is-held .pedal-face {box-shadow:inset 0 3px 6px #24351b88;}
+.pedal-area {display:flex; align-items:center; gap:8px; min-width:0;}
+.pedal-area .pedal-control {flex:1; min-width:0;}
+.creep-toggle {
+  display:grid;
+  place-content:center;
+  gap:2px;
+  min-width:52px;
+  min-height:44px;
+  padding:4px;
+  border:1px solid #64735a;
+  border-radius:8px;
+  color:#d2dfc5;
+  background:#303e31;
+  font-size:12px;
+  text-align:center;
+}
+.creep-toggle strong {font-weight:600;}
+.creep-toggle small {color:#b2c1a5; font-size:9px; white-space:nowrap;}
+.creep-toggle[aria-pressed="true"] {border-color:#b8d17e; color:#263825; background:#d8eb93;}
+.creep-toggle[aria-pressed="true"] small {color:inherit;}
 @media(max-width:1250px) and (min-width:761px) {
   .control-deck {grid-template-columns:120px minmax(270px,1fr) 220px; gap:11px 15px; padding:13px 17px 18px;}
   .control-deck .gear-buttons {gap:8px;}
@@ -240,6 +260,7 @@
   .steering-wheel {width:86px; height:86px;}
   .control-deck .wheel-display .control-label {font-size:10px; white-space:normal; line-height:1.6;}
   .control-deck .pedal-control {grid-column:3; grid-row:2; flex-direction:column; gap:10px; align-self:center;}
+  .pedal-area {grid-column:3; grid-row:2; flex-direction:column; align-items:stretch; gap:6px;}
   .control-deck .pedal-control button {grid-template-columns:30px minmax(0,1fr); gap:3px 7px; height:54px; padding:6px 8px; border-radius:9px;}
   .control-deck .pedal-face {width:29px; height:35px; padding:4px;}
   .control-deck .drive-button .pedal-face {width:25px;}
@@ -554,6 +575,10 @@
   .workspace[data-project="parallel"][data-route="on"] .finish-row {grid-column:1/-1; grid-row:2; flex-direction:row; padding:5px 0 0; border-left:0; border-top:1px solid #46573b;}
   .workspace[data-project="parallel"][data-route="on"] .route-panel {flex-direction:row; align-items:center;}
   .workspace[data-project="parallel"][data-route="on"] .finish-button {width:auto;}
+  .pedal-area,.pedal-area .pedal-control {gap:5px;}
+  .pedal-area .pedal-control button {padding-inline:3px;}
+  .pedal-area .pedal-control .pedal-face {width:26px;}
+  .pedal-area .pedal-control .pedal-note {display:none;}
 }
 
 /* Portrait practice keeps the route and driving controls below the unobstructed scene. */
@@ -584,7 +609,7 @@
   .workspace[data-route-visible="true"] .feedback[data-kind="success"] {display:none;}
 
   .workspace[data-screen="practice"] .control-deck {
-    grid-template-columns:64px minmax(0,1fr) minmax(86px,30%);
+    grid-template-columns:64px minmax(0,1fr) 52px minmax(86px,30%);
     gap:6px;
     padding:7px 8px 9px;
   }
@@ -601,8 +626,10 @@
   .control-deck .gear-letter {font-size:20px;}
   .control-deck .gear-buttons small {font-size:10px;}
   .control-deck .wheel-display .control-label {margin-top:2px;}
-  .steering-wheel {width:68px; height:68px;}
-  .control-deck .pedal-control {gap:5px;}
+  .steering-wheel {width:min(68px,100%); height:auto; aspect-ratio:1;}
+  .pedal-area {display:contents;}
+  .creep-toggle {grid-area:2 / 3;}
+  .control-deck .pedal-control {grid-area:2 / 4; gap:5px;}
   .control-deck .pedal-control button {padding:4px 6px; column-gap:4px;}
   .control-deck .pedal-face {height:30px;}
   .control-deck .pedal-control strong {font-size:13px;}
@@ -614,11 +641,11 @@
   }
   .steering-presets button {min-width:0; padding-inline:1px; font-size:12px;}
   .steering-presets button span {margin-right:1px;}
-  .control-deck .steer-buttons {grid-area:4 / 1 / 5 / 3; gap:4px;}
+  .control-deck .steer-buttons {grid-area:4 / 1 / 5 / 4; gap:4px;}
   .control-deck .steer-buttons button {min-width:0; padding-inline:2px; gap:3px;}
   .control-deck .steer-buttons button .icon {width:14px; height:14px;}
   .control-deck .finish-row {display:contents;}
-  .control-deck .finish-button {grid-area:4 / 3; align-self:stretch; font-size:12px; padding:4px;}
+  .control-deck .finish-button {grid-area:4 / 4; align-self:stretch; font-size:12px; padding:4px;}
   .control-deck .finish-button .icon {width:14px; height:14px;}
 
   .route-panel {

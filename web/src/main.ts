@@ -1,5 +1,5 @@
 import './style.css';
-import { CAR, STEP, Simulation, carRect, isInside, normalizeAngle, parkingSideLabel, type ParkingAssessment, type ParkingSide, type Input, type Scenario, type Vehicle } from './simulation';
+import { CAR, CREEP_SPEED_KMH, STEP, Simulation, carRect, isInside, normalizeAngle, parkingSideLabel, type ParkingAssessment, type ParkingSide, type Input, type Scenario, type Vehicle } from './simulation';
 import { scenarios, scenarioForVehicle } from './scenarios';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
 import { ProximityAudio } from './proximity-audio';
@@ -91,7 +91,15 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="deck-heading"><strong>${icons.wheel}虚拟驾驶控制台</strong><span id="guide-status" role="status">R 倒车 · 黄线预测，白虚线回正</span></div>
         <div class="gear-control"><span class="control-label">挡位选择</span><div class="gear-buttons"><button data-gear="D" title="前进挡（1）" aria-label="切换前进挡"><span class="gear-letter">D</span><small>前进 <kbd>1</kbd></small><i class="gear-light" aria-hidden="true"></i></button><button data-gear="R" class="selected" title="倒车挡（2）" aria-label="切换倒车挡"><span class="gear-letter">R</span><small>倒车 <kbd>2</kbd></small><i class="gear-light" aria-hidden="true"></i></button></div><span class="gear-note">停稳后换挡</span></div>
         <div class="steering-control"><div class="wheel-display"><div class="steering-wheel" id="steering-wheel" role="slider" tabindex="0" aria-label="虚拟方向盘，拖动转向" aria-orientation="horizontal" aria-valuemin="-100" aria-valuemax="100" aria-valuenow="0" aria-valuetext="方向已回正" aria-describedby="steering-hint"><span class="wheel-indicator" id="wheel-indicator">${steeringWheel}</span></div><span class="control-label" id="steering-label">方向已回正</span></div><div class="steering-buttons-wrap"><span id="steering-hint" class="steering-hint">半圈 180°，一圈 360°，打满 540°；均从回正位置算起，重复点击不累加。</span><div class="steer-buttons"><button class="hold-button" data-hold="left" aria-label="按住向左转向">${icons.wheel}<strong>左转</strong><kbd>A</kbd></button><button class="center-button" data-action="center" aria-label="方向回正">${icons.reset}<strong>回正</strong><kbd>C</kbd></button><button class="hold-button" data-hold="right" aria-label="按住向右转向">${icons.wheel}<strong>右转</strong><kbd>D</kbd></button></div><div class="steering-presets" role="group" aria-label="从回正设置方向盘角度">${[1,-1].flatMap(side=>STEERING_PRESETS.map(p=>`<button data-steering="${side*p.degrees}" aria-label="${side===1?'左':'右'}${p.label}" aria-pressed="false" title="从回正位置向${side===1?'左':'右'}转 ${p.degrees}°"><span>${side===1?'左':'右'}</span>${p.label}</button>`)).join('')}</div></div></div>
-        <div class="pedal-control"><button class="brake-button hold-button" data-hold="brake" aria-label="按住刹车"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>刹车</strong><span class="pedal-note">按住制动 <kbd>空格</kbd></span></button><button class="drive-button hold-button" data-hold="drive" aria-label="按住行驶"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong id="drive-label">倒车</strong><span class="pedal-note">按住行驶 <kbd>W</kbd></span></button></div>
+        <div class="pedal-area">
+          <button type="button" class="creep-toggle" id="creep-toggle" data-action="creep" aria-label="慢挪" aria-pressed="false" title="慢挪时前进与倒车限速 ${CREEP_SPEED_KMH} km/h">
+            <strong>慢挪</strong><small>${CREEP_SPEED_KMH} km/h</small>
+          </button>
+          <div class="pedal-control">
+            <button class="brake-button hold-button" data-hold="brake" aria-label="按住刹车"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i></span><strong>刹车</strong><span class="pedal-note">按住制动 <kbd>空格</kbd></span></button>
+            <button class="drive-button hold-button" data-hold="drive" aria-label="按住行驶"><span class="pedal-face" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span><strong id="drive-label">倒车</strong><span class="pedal-note">按住行驶 <kbd>W</kbd></span></button>
+          </div>
+        </div>
         <div class="finish-row">
           <p id="finish-hint">可继续调整，停稳后确认停车。</p>
           <div class="route-panel hidden" id="route-panel">
@@ -151,6 +159,7 @@ let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);le
 const proximityAudio=new ProximityAudio();
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
+let creepEnabled=false;
 let routeOpen=false, routeSteps:RouteStep[]|undefined, routeIndex=0, routeWorker:Worker|undefined;
 let routeGoal:RouteGoal='parking';
 const modeSelect=el<HTMLSelectElement>('practice-mode');
@@ -161,7 +170,18 @@ const keys=new Set<string>(),pointers=new Map<number,HoldAction>(),buttonKeys=ne
 let steeringTarget:number|undefined;
 let wheelDrag:{pointerId:number;angle:number;steering:number}|undefined;
 const canDrive=()=>screen==='practice'&&(sim.phase==='ready'||sim.phase==='running');
-const inputs=():Input=>{const held=new Set([...pointers.values(),...buttonKeys]);return {drive:keys.has('KeyW')||keys.has('ArrowUp')||held.has('drive'),brake:keys.has('Space')||held.has('brake'),left:keys.has('KeyA')||keys.has('ArrowLeft')||held.has('left'),right:keys.has('KeyD')||keys.has('ArrowRight')||held.has('right'),center:centerRequested,steeringTarget};};
+const inputs=():Input=>{
+  const held=new Set([...pointers.values(),...buttonKeys]);
+  return {
+    drive:keys.has('KeyW')||keys.has('ArrowUp')||held.has('drive'),
+    brake:keys.has('Space')||held.has('brake'),
+    left:keys.has('KeyA')||keys.has('ArrowLeft')||held.has('left'),
+    right:keys.has('KeyD')||keys.has('ArrowRight')||held.has('right'),
+    center:centerRequested,
+    steeringTarget,
+    creep:creepEnabled,
+  };
+};
 function clearInputs(){proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
 function requestCenter(){if(!canDrive())return;steeringTarget=undefined;centerRequested=true;}
 function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
@@ -321,6 +341,11 @@ function gear(value:'D'|'R'){if(!sim.setGear(value))toast('请先停车，再切
 function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
+  else if(name==='creep'&&canDrive()){
+    creepEnabled=!creepEnabled;
+    el('creep-toggle').setAttribute('aria-pressed',String(creepEnabled));
+    el('stage').focus({preventScroll:true});
+  }
   else if(name==='guides')toggleGuides();
   else if(name==='route'){if(routeOpen){closeParkingRoute();updateHUD();el('stage').focus({preventScroll:true});}else requestParkingRoute();}
   else if(name==='route-replan')requestParkingRoute();

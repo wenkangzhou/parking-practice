@@ -1,10 +1,23 @@
 import { describe,expect,it } from 'vitest';
-import { CAR, Simulation, carRect, emptyInput, integrate, intersects, isInside, normalizeAngle, rectDistance, type Vehicle } from '../src/simulation';
+import { CAR, STEP, Simulation, carRect, emptyInput, integrate, intersects, isInside, normalizeAngle, rectDistance, type Vehicle } from '../src/simulation';
 import { scenarios } from '../src/scenarios';
 import { referenceRoutes,runActions } from './reference-routes';
 
 const initial=(gear:'D'|'R'='R'):Vehicle=>({x:0,y:0,heading:0,speed:0,steering:0,gear,modelId:'sedan'});
 describe('车辆运动与几何边界',()=>{
+  it.each(['D', 'R'] as const)('%s 挡切换慢挪限速，松手后停稳',gear=>{
+    const drive={...emptyInput(),drive:true};
+    const creep={...drive,creep:true};
+    const normal=integrate(initial(gear),drive,1);
+    const slowing=integrate(normal,creep,STEP);
+    const slow=integrate(slowing,creep,1);
+    expect(Math.abs(normal.speed)*3.6).toBeCloseTo(2);
+    expect(Math.abs(slowing.speed)).toBeLessThan(Math.abs(normal.speed));
+    expect(slow.speed*3.6).toBeCloseTo(gear==='D'?0.8:-0.8);
+    expect(Math.abs(integrate(slow,drive,1).speed)*3.6).toBeCloseTo(2);
+    expect(integrate(slow,{...emptyInput(),creep:true},.15).speed).toBe(0);
+    expect(integrate(slow,{...creep,brake:true},.1).speed).toBe(0);
+  });
   it('前进向左与倒车向左的车头旋转方向相反',()=>{
     const forward=integrate({...initial('D'),speed:.5,steering:.3},emptyInput(),1/60);
     const reverse=integrate({...initial('R'),speed:-.5,steering:.3},emptyInput(),1/60);
