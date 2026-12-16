@@ -1,13 +1,11 @@
 import { carRect, intersects, type Obstacle, type Point, type Vehicle } from './simulation';
 import { getVehicleSpec } from './vehicles';
 
-export const GUIDE_DISTANCE = 5;
-export const GUIDE_MARKERS = [0.5, 1, 2, 3, 4, 5] as const;
+export const GUIDE_DISTANCE = 7;
 const GUIDE_STEP = .05;
 export type GuideSample = { distance: number; vehicle: Vehicle; left: Point; right: Point };
 export type GuidePrediction = {
   samples: GuideSample[];
-  markers: GuideSample[];
   collision?: { distance: number; obstacleId: string; vehicle: Vehicle };
 };
 
@@ -27,32 +25,25 @@ export function predictVehicle(vehicle: Vehicle, distance: number): Vehicle {
   };
 }
 
-function sample(vehicle: Vehicle, distance: number): GuideSample {
-  const pose = predictVehicle(vehicle, distance);
-  const spec = getVehicleSpec(vehicle.modelId);
-  const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
-  const leadingEdge = vehicle.gear === 'D' ? spec.length - spec.rearOverhang : -spec.rearOverhang;
-  const center = { x: pose.x + leadingEdge * c, y: pose.y + leadingEdge * s };
-  return {
-    distance, vehicle: pose,
-    left: { x: center.x - spec.width / 2 * s, y: center.y + spec.width / 2 * c },
-    right: { x: center.x + spec.width / 2 * s, y: center.y - spec.width / 2 * c },
-  };
-}
-
 export function predictGuides(vehicle: Vehicle, obstacles: readonly Obstacle[] = []): GuidePrediction {
   const samples: GuideSample[] = [];
-  let collision: GuidePrediction['collision'];
+  const spec = getVehicleSpec(vehicle.modelId);
+  const axleOffset = vehicle.gear === 'D' ? spec.wheelbase : 0;
+  const halfTrack = spec.trackWidth / 2;
   for (let i = 0; i <= Math.round(GUIDE_DISTANCE / GUIDE_STEP); i++) {
-    const next = sample(vehicle, i * GUIDE_STEP);
-    samples.push(next);
-    const hit = obstacles.find(obstacle => intersects(carRect(next.vehicle), obstacle));
-    if (hit) { collision = { distance: next.distance, obstacleId: hit.id, vehicle: next.vehicle }; break; }
+    const distance = i * GUIDE_STEP;
+    const pose = predictVehicle(vehicle, distance);
+    const body = carRect(pose);
+    const hit = obstacles.find(obstacle => intersects(body, obstacle));
+    if (hit) return { samples, collision: { distance, obstacleId: hit.id, vehicle: pose } };
+
+    const c = Math.cos(pose.heading), s = Math.sin(pose.heading);
+    const x = pose.x + axleOffset * c, y = pose.y + axleOffset * s;
+    samples.push({
+      distance, vehicle: pose,
+      left: { x: x - halfTrack * s, y: y + halfTrack * c },
+      right: { x: x + halfTrack * s, y: y - halfTrack * c },
+    });
   }
-  const end = collision?.distance ?? GUIDE_DISTANCE;
-  return {
-    samples,
-    markers: GUIDE_MARKERS.filter(distance => distance <= end + 1e-8).map(distance => sample(vehicle, distance)),
-    collision,
-  };
+  return { samples };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAR, emptyInput, integrate, type Vehicle } from '../src/simulation';
+import { CAR, carRect, emptyInput, integrate, intersects, type Obstacle, type Vehicle } from '../src/simulation';
 import { MAX_WHEEL_DEGREES, describeSteering, steeringToWheel, wheelToSteering } from '../src/steering';
 import { predictGuides, predictVehicle } from '../src/guides';
 
@@ -17,21 +17,20 @@ describe('方向盘快捷设置', () => {
 });
 
 describe('停车预测辅助线', () => {
-  it('直线倒车从后保险杠开始，前进从前保险杠开始', () => {
+  it('倒车轨迹从后轮开始，前进轨迹从前轮开始，最多预测 7 米', () => {
     const reverse = predictGuides(vehicle());
     const forward = predictGuides(vehicle('D'));
-    expect(reverse.samples[0].left.x).toBeCloseTo(-0.9);
-    expect(reverse.samples.at(-1)!.left.x).toBeCloseTo(-5.9);
-    expect(forward.samples[0].left.x).toBeCloseTo(3.6);
-    expect(forward.samples.at(-1)!.left.x).toBeCloseTo(8.6);
-    expect(reverse.markers.map(p => p.distance)).toEqual([0.5, 1, 2, 3, 4, 5]);
+    expect(reverse.samples[0].left).toEqual({ x: 0, y: CAR.trackWidth / 2 });
+    expect(reverse.samples.at(-1)!.left.x).toBeCloseTo(-7);
+    expect(forward.samples[0].left).toEqual({ x: CAR.wheelbase, y: CAR.trackWidth / 2 });
+    expect(forward.samples.at(-1)!.left.x).toBeCloseTo(CAR.wheelbase + 7);
   });
-  it('左右转向的轨迹互为镜像，双侧距离保持车宽', () => {
+  it('左右转向的轨迹互为镜像，双侧距离保持轮距', () => {
     const left = predictGuides(vehicle('R', CAR.maxSteering));
     const right = predictGuides(vehicle('R', -CAR.maxSteering));
     expect(left.samples.at(-1)!.vehicle.y).toBeGreaterThan(0);
     expect(left.samples.at(-1)!.vehicle.y).toBeCloseTo(-right.samples.at(-1)!.vehicle.y);
-    for (const s of left.samples) expect(Math.hypot(s.left.x - s.right.x, s.left.y - s.right.y)).toBeCloseTo(CAR.width);
+    for (const s of left.samples) expect(Math.hypot(s.left.x - s.right.x, s.left.y - s.right.y)).toBeCloseTo(CAR.trackWidth);
   });
   it('预测终点与实际固定转角行驶一致', () => {
     for (const gear of ['D', 'R'] as const) {
@@ -44,13 +43,21 @@ describe('停车预测辅助线', () => {
       expect(actual.heading).toBeCloseTo(predicted.heading, 5);
     }
   });
-  it('按整个车身检测预测碰撞，截断在障碍处且不修改车辆状态', () => {
+  it('按整个车身检测预测碰撞，截断在碰撞前且不修改车辆状态', () => {
     const start = vehicle();
     const snapshot = structuredClone(start);
-    const guide = predictGuides(start, [{ id: 'behind', kind: 'car', x: -3.2, y: 0, length: 1, width: 2, heading: 0 }]);
+    const obstacle: Obstacle = { id: 'behind', kind: 'car', x: -3.2, y: 0, length: 1, width: 2, heading: 0 };
+    const guide = predictGuides(start, [obstacle]);
     expect(guide.collision?.obstacleId).toBe('behind');
     expect(guide.collision!.distance).toBeCloseTo(1.8);
-    expect(guide.samples.at(-1)!.distance).toBe(guide.collision!.distance);
+    expect(guide.samples.at(-1)!.distance).toBeCloseTo(1.75);
+    expect(intersects(carRect(guide.samples.at(-1)!.vehicle), obstacle)).toBe(false);
+    expect(intersects(carRect(guide.collision!.vehicle), obstacle)).toBe(true);
     expect(start).toEqual(snapshot);
+  });
+  it('起点已经碰撞时不画预测轮迹或虚线车框', () => {
+    const guide = predictGuides(vehicle(), [{ id: 'contact', kind: 'car', x: -1, y: 0, length: 1, width: 2, heading: 0 }]);
+    expect(guide.collision?.distance).toBe(0);
+    expect(guide.samples).toHaveLength(0);
   });
 });

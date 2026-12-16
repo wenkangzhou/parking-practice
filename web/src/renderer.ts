@@ -36,11 +36,12 @@ function vehicleModel(color:string,main=false,spec:VehicleSpec=VEHICLE_MODELS.se
   group.add(box(.06,.09,.48,'#313e39',-2.25,.4,0));
   for(const z of [-.96,.96]) group.add(box(.25,.13,.16,color,.66,.88,z));
   const frontWheels:THREE.Group[]=[];
-  for(const x of [-1.35,1.35])for(const z of [-.87,.87]){
-    const pivot=new THREE.Group();pivot.position.set((x<0?-spec.centerOffset:spec.wheelbase-spec.centerOffset)/(spec.length/CAR.length),.32,z);
+  const halfTrack=spec.trackWidth / 2 / (spec.width/CAR.width);
+  for(const axle of [0,spec.wheelbase])for(const z of [-halfTrack,halfTrack]){
+    const pivot=new THREE.Group();pivot.position.set((axle-spec.centerOffset)/(spec.length/CAR.length),.32,z);
     const tire=new THREE.Mesh(new THREE.CylinderGeometry(.32,.32,.18,16),new THREE.MeshStandardMaterial({color:'#1b2523',roughness:1}));tire.rotation.x=Math.PI/2;tire.castShadow=true;pivot.add(tire);
     const hub=new THREE.Mesh(new THREE.CylinderGeometry(.19,.19,.19,12),new THREE.MeshStandardMaterial({color:'#bac3b8',metalness:.4,roughness:.5}));hub.rotation.x=Math.PI/2;pivot.add(hub);group.add(pivot);
-    if(x>0)frontWheels.push(pivot);
+    if(axle>0)frontWheels.push(pivot);
   }
   if(main){
     const shape=new THREE.Shape();shape.moveTo(.23,0);shape.lineTo(-.14,.19);shape.lineTo(-.14,-.19);shape.closePath();
@@ -85,7 +86,7 @@ export class ParkingRenderer {
     const light=new THREE.DirectionalLight('#fff6dd',3);light.position.set(-7,17,10);light.castShadow=true;
     light.shadow.mapSize.set(1024,1024);Object.assign(light.shadow.camera,{left:-21,right:21,top:21,bottom:-21,near:.1,far:65});light.shadow.bias=-.0005;light.shadow.normalBias=.03;this.scene.add(light);
     this.scene.add(this.world);this.activeCar=vehicleModel('#d8eb93',true);
-    this.guides=new ParkingGuides(container);this.scene.add(this.guides.group);
+    this.guides=new ParkingGuides();this.scene.add(this.guides.mesh);
     this.routeOverlay=new ParkingRouteOverlay(container);
     this.collisionMarker=new CollisionMarker(container);this.scene.add(this.collisionMarker.group);
     this.top.up.set(0,0,-1);

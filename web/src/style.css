@@ -234,12 +234,6 @@
 .steering-presets button.selected span {color:#ebf5bc;}
 .steering-presets button:active {transform:translateY(3px); box-shadow:inset 0 2px 4px #11231266;}
 #guide-status[data-risk="true"] {color:#ffb39c;}
-.guide-distance-labels {position:absolute; inset:0; pointer-events:none; overflow:hidden;}
-.guide-distance {position:absolute; display:block; transform:translate(-50%,-50%); padding:2px 5px; border-radius:4px; background:#14221bd9; border:1px solid #b7cfa33d; color:#d6eacc; font-size:10px; line-height:1.4; white-space:nowrap; font-variant-numeric:tabular-nums; box-shadow:0 1px 3px #0004;}
-.guide-distance[hidden] {display:none;}
-.guide-distance.near {color:#ffb09d; border-color:#e27f6a88;}
-.guide-distance.middle {color:#ffe3a0; border-color:#d1ad5988;}
-.guide-distance.far {color:#bde7ab; border-color:#85b76f88;}
 @media(max-width:1250px) and (min-width:761px) {
   .control-deck .steer-buttons button {min-width:44px; width:auto; height:44px;}
   .control-deck .steer-buttons button .icon {display:none;}
@@ -275,7 +269,6 @@
   .guides-toggle .icon {width:14px; height:14px;}
   .scene-actions {gap:3px;}
   .scene-heading {font-size:11px;}
-  .guide-distance {font-size:9px; padding:1px 4px;}
 }
 @media(max-height:720px) and (max-width:760px) {
   .control-deck {gap:6px 9px; padding-top:8px; padding-bottom:12px;}
