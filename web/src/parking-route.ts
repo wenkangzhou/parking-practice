@@ -2,7 +2,7 @@ import { predictVehicle } from './guides';
 import { carRect, intersects, isInside, normalizeAngle, type Rect, type Scenario, type Vehicle } from './simulation';
 import { STEERING_PRESETS, wheelToSteering } from './steering';
 import { getVehicleSpec } from './vehicles';
-import { curbClearances } from './curb-clearance';
+import { assessCurbPractice, curbClearances, CURB_PRACTICE_GOAL } from './curb-clearance';
 
 export type RouteStep = {
   gear: Vehicle['gear']; wheelDegrees: number; distance: number; poses: Vehicle[];
@@ -87,10 +87,10 @@ export function findCurbRoute(vehicle: Vehicle, scenario: Scenario): RouteResult
 
   const initialGaps = curbClearances(initial, scenario);
   const closeEnough = .28;
-  if (Math.max(initialGaps.front, initialGaps.rear) <= closeEnough &&
-    Math.abs(normalizeAngle(vehicle.heading - scenario.target.heading)) <= Math.PI / 120) {
-    return { status: 'already' };
-  }
+  const alreadyParked = scenario.curbExercise ? assessCurbPractice(initial, scenario).met
+    : Math.max(initialGaps.front, initialGaps.rear) <= closeEnough &&
+      Math.abs(normalizeAngle(vehicle.heading - scenario.target.heading)) <= Math.PI / 120;
+  if (alreadyParked) return { status: 'already' };
 
   const blockers = [...scenario.obstacles, ...scenario.boundaries.filter(line => !line.entry)];
   if (blockers.some(rect => intersects(initial, rect))) return { status: 'unavailable' };
@@ -125,6 +125,7 @@ function findCurbManeuver(vehicle: Vehicle, scenario: Scenario, blockers: readon
   };
   const gaps = curbClearances(initial, scenario);
   const initialGap = (gaps.front + gaps.rear) / 2;
+  const minimumGap = scenario.curbExercise ? CURB_PRACTICE_GOAL.minGap : .12;
   const endGapLimit = Math.max(.26, initialGap - .055);
   let best: { score: number; steps: RouteStep[] } | undefined;
   function finish(pose: Vehicle, prior: RouteStep[], traveled: number) {
@@ -136,7 +137,7 @@ function findCurbManeuver(vehicle: Vehicle, scenario: Scenario, blockers: readon
       const start = withAction(pose, action);
       const end = carRect(predictVehicle(start, distance));
       const { front: gap } = curbClearances(end, scenario);
-      if (gap < .12 || gap > endGapLimit || !isInside(end, target, .10)) continue;
+      if (gap < minimumGap || gap > endGapLimit || !isInside(end, target, .10)) continue;
       const score = traveled + distance + .45 * prior.length + 16 * Math.abs(gap - curbGoal) + (gap > .30 ? 4 : 0);
       if (best && score >= best.score) continue;
       const poses = sampleMove(start, distance);

@@ -56,6 +56,28 @@ describe('车辆运动与几何边界',()=>{
   });
 });
 describe('练习状态与判定',()=>{
+  it('本段距离包含松开后的滑行，停稳保留，下一段按实际挡位重新计数',()=>{
+    const sim=new Simulation(scenarios['parallel-right'], 'sedan');
+    const startX=sim.vehicle.x;
+    const creep={...emptyInput(),creep:true};
+    for(let i=0;i<60;i++)sim.step({...creep,drive:true});
+    const beforeRelease=sim.travelSegment!.distance;
+    for(let i=0;i<30;i++)sim.step(creep);
+    expect(sim.vehicle.speed).toBe(0);
+    expect(sim.travelSegment?.gear).toBe('R');
+    expect(sim.travelSegment!.distance).toBeGreaterThan(beforeRelease);
+    expect(sim.travelSegment!.distance).toBeCloseTo(startX-sim.vehicle.x);
+    const lastDistance=sim.travelSegment!.distance;
+    expect(sim.setGear('D')).toBe(true);
+    sim.step({...creep,drive:true});
+    expect(sim.travelSegment?.distance).toBe(lastDistance);
+    sim.step(creep);
+    for(let i=0;i<20;i++)sim.step({...creep,drive:true});
+    expect(sim.travelSegment?.gear).toBe('D');
+    expect(sim.travelSegment!.distance).toBeLessThan(lastDistance);
+    sim.pause();sim.resume();sim.reset();
+    expect(sim.travelSegment).toBeUndefined();
+  });
   it.each(Object.values(scenarios))('$title 有可走通的无碰撞无越线路线',scenario=>{
     const sim=runActions(new Simulation(scenario, 'sedan'),referenceRoutes[scenario.id]);
     expect(sim.collisions,JSON.stringify(sim.vehicle)).toBe(0);

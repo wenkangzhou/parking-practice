@@ -533,6 +533,17 @@
 .curb-readouts span {display:flex; align-items:baseline; justify-content:space-between; gap:6px; white-space:nowrap;}
 .curb-readouts strong {color:#dde7cf; font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;}
 .curb-readouts strong[data-near="true"] {color:#ffb39c;}
+.curb-exercise-picker {padding:10px 11px 11px; border:1px solid #506148; border-radius:11px; background:#253227;}
+.curb-exercise-picker h2 {margin:0 0 7px; font-size:15px; font-weight:600;}
+.curb-exercise-options {display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:6px;}
+.curb-exercise-options button {min-height:38px; padding:4px; border:1px solid #526347; border-radius:6px; background:#323f2e; color:#dce8c9; font-size:12px; line-height:1.4;}
+.curb-exercise-options button:hover {border-color:#a6bf7a; background:#3b5034;}
+.telemetry .travel-readout {display:flex; white-space:nowrap;}
+#travel-distance {color:var(--lime); font-variant-numeric:tabular-nums;}
+@media (max-width:430px) {
+  .telemetry .stat-line {gap:3px; font-size:9px;}
+  .telemetry .stat-line strong {font-size:10px;}
+}
 #route-step[data-gear="D"] {color:#a3e1ff;}
 #route-step[data-gear="R"] {color:#b3f0bf;}
 .route-actions {display:flex; gap:5px; flex-shrink:0;}

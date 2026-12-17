@@ -1,6 +1,7 @@
 import { predictVehicle } from './guides';
 import { carRect, corners, intersects, normalizeAngle, type ParkingSide, type Simulation, type Vehicle } from './simulation';
 import { getVehicleSpec } from './vehicles';
+import { assessCurbPractice, CURB_PRACTICE_GOAL } from './curb-clearance';
 
 const radians = (degrees: number) => degrees * Math.PI / 180;
 const centered = (vehicle: Vehicle) => Math.abs(vehicle.steering) <= radians(1);
@@ -87,6 +88,14 @@ export function parkingSuggestions(sim: Simulation): string[] {
       : part === '车尾' || part.includes('后') ? '倒车时多看后方净空，靠近就先刹停。'
       : '调整前先停稳，把贴近障碍的一侧留宽一点。';
     return [`${part}碰到了${object}。${action}`];
+  }
+  if (scenario.curbExercise) {
+    const curb = assessCurbPractice(carRect(sim.vehicle), scenario);
+    if (curb.met) return [];
+    if (!curb.inside) return ['先检查四个车角，让整车回到车位线内。'];
+    if (curb.angle > CURB_PRACTICE_GOAL.maxAngle) return ['比较车头和车尾的余量，用短距离转向把车身摆平。'];
+    if (Math.min(curb.front, curb.rear) < CURB_PRACTICE_GOAL.minGap) return ['有一端太贴边，先留出余量再回正。'];
+    return ['用两段转向把车向路沿挪近一点，最后恢复平行。'];
   }
 
   const tips: string[] = [];

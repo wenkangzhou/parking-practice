@@ -1,4 +1,4 @@
-import { CAR, type Boundary, type Obstacle, type ParkingProject, type ParkingSide, type Scenario } from './simulation';
+import { CAR, type Boundary, type CurbExercise, type Obstacle, type ParkingProject, type ParkingSide, type Scenario } from './simulation';
 import { getVehicleSpec, type VehicleModelId } from './vehicles';
 import { DEFAULT_ROAD_WIDTH, ROAD_WIDTHS, type RoadWidthId } from './road-widths';
 
@@ -11,6 +11,32 @@ const walls=(left:number,right:number,bottom:number,top:number):Obstacle[]=>[
 ];
 const vertical=(id:string,x:number,y:number,length:number):Boundary=>({id,x,y,length,width:.08,heading:Math.PI/2});
 const horizontal=(id:string,x:number,y:number,length:number):Boundary=>({id,x,y,length,width:.08,heading:0});
+
+export const curbExercises = {
+  'tail-out': { label: '车头近，车尾远', description: '车头已贴近路沿。给车头留出转向空间，把车尾挪过来，再把车身摆平。', angle: -6, gap: .22, centerX: 0 },
+  'parallel-far': { label: '平行但离边远', description: '车身已与路沿平行。用两段转向把整车朝路沿侧移，收尾时恢复平行。', angle: 0, gap: .60, centerX: .65 },
+} satisfies Record<CurbExercise, { label: string; description: string; angle: number; gap: number; centerX: number }>;
+
+function withCurbExercise(scenario: Scenario, modelId: VehicleModelId, curbExercise: CurbExercise): Scenario {
+  const spec = getVehicleSpec(modelId);
+  const exercise = curbExercises[curbExercise];
+  const heading = exercise.angle * Math.PI / 180;
+  const centerY = exercise.gap - scenario.target.width / 2
+    + spec.length / 2 * Math.abs(Math.sin(heading)) + spec.width / 2 * Math.cos(heading);
+  return {
+    ...scenario, curbExercise, title: '贴边微调', english: 'CURB PRACTICE', description: exercise.description,
+    spawn: {
+      x: exercise.centerX - spec.centerOffset * Math.cos(heading),
+      y: centerY - spec.centerOffset * Math.sin(heading),
+      heading,
+    },
+    tips: [
+      { title: '观察前后余量', text: '比较车头和车尾距路沿的读数。转向时也留意两端的邻车。' },
+      { title: '分段慢挪', text: '等方向盘转到位再踩踏板。松开等车停稳，用本段厘米数对照每一把行驶距离。' },
+      { title: '停稳确认', text: '整车入位后，把车身摆平，核对前后距路沿的读数。' },
+    ],
+  };
+}
 
 function practiceTips(project: ParkingProject, side: ParkingSide): Scenario['tips'] {
   const entryTurn = side === 'left' ? '左' : '右';
@@ -65,7 +91,7 @@ function mirrorPose<T extends { y:number; heading:number }>(pose:T):T {
   return {...pose,y:-pose.y,heading:-pose.heading};
 }
 
-export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,nearbyCars=true,roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH):Scenario {
+export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,nearbyCars=true,roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH,curbExercise?:CurbExercise):Scenario {
   const parallel=id.startsWith('parallel-');
   const base=scenarios[parallel?'parallel-right':'reverse-bay-right'];
   const spec=getVehicleSpec(modelId);
@@ -78,11 +104,13 @@ export function scenarioForVehicle(id:Scenario['id'],modelId:VehicleModelId,near
   const view={...base.view,maxY:curbY+.9};
   const spawn={...base.spawn,x:parallel?base.spawn.x:spec.wheelbase/Math.tan(spec.maxSteering)-(roadWidth==='narrow'?.25:0),y:!parallel&&roadWidth==='narrow'?2.7:base.spawn.y};
   const obstacles=[...curbs,...(nearbyCars?base.obstacles.filter(o=>o.kind==='car'):[]),...oppositeCars];
-  if(id.endsWith('-right')) return {...base,id,obstacles,road,view,spawn};
+  const setup: Scenario = {...base,id,obstacles,road,view,spawn};
+  const scenario = parallel && curbExercise ? withCurbExercise(setup, modelId, curbExercise) : setup;
+  if(id.endsWith('-right')) return scenario;
   return {
-    ...base,id,side:'left',spawn:mirrorPose(spawn),target:mirrorPose(base.target),
+    ...scenario,side:'left',spawn:mirrorPose(scenario.spawn),target:mirrorPose(scenario.target),
     obstacles:obstacles.map(mirrorPose),boundaries:base.boundaries.map(mirrorPose),
     road:{...road,entryY:-entryY},view:{...view,minY:-view.maxY,maxY:-view.minY},
-    tips:practiceTips(base.project,'left'),
+    tips:scenario.curbExercise ? scenario.tips : practiceTips(base.project,'left'),
   };
 }

@@ -22,6 +22,7 @@ export type Obstacle = Rect & { id: string; kind: 'car' | 'curb' | 'wall'; color
 export type ParkingSide = 'left' | 'right';
 export type ParkingProject = 'parallel' | 'reverse-bay';
 export type ScenarioId = `${ParkingProject}-${ParkingSide}`;
+export type CurbExercise = 'tail-out' | 'parallel-far';
 export const parkingSideLabel = { left: '左侧', right: '右侧' } as const;
 
 export type Scenario = {
@@ -30,6 +31,7 @@ export type Scenario = {
   spawn: Point & { heading: number }; target: Rect; obstacles: Obstacle[]; boundaries: Boundary[];
   view: { minX: number; maxX: number; minY: number; maxY: number }; tips: { title: string; text: string }[];
   road?:{preset:RoadWidthId;width:number;entryY:number;nearbyCars:boolean};
+  curbExercise?: CurbExercise;
 };
 
 export function normalizeAngle(a: number) { return Math.atan2(Math.sin(a), Math.cos(a)); }
@@ -174,6 +176,7 @@ export class Simulation {
   vehicle: Vehicle;
   phase: Phase='ready';
   elapsed=0; collisions=0; crossings=0;
+  travelSegment?: { gear: Vehicle['gear']; distance: number };
   result?:ParkingAssessment;
   collision?:CollisionContact;
   blocked=false; collisionVisible=false; lines=new Set<string>();
@@ -185,6 +188,7 @@ export class Simulation {
   reset() {
     this.vehicle={...this.scenario.spawn,modelId:this.modelId,gear:'R',speed:0,steering:0};
     this.phase='ready'; this.elapsed=0; this.collisions=0; this.crossings=0; this.result=undefined;this.collision=undefined;
+    this.travelSegment=undefined;
     this.lines.clear();this.blocked=false;this.collisionVisible=false;
     this.replay.reset();this.captureReplay(true);
   }
@@ -255,6 +259,11 @@ export class Simulation {
       const obstacle=this.scenario.obstacles.reduce((nearest,o)=>rectDistance(body,o)<rectDistance(body,nearest)?o:nearest,hit[0]);
       this.collision=collisionContact(body,obstacle);
     }
+    const traveled = Math.hypot(next.x - before.x, next.y - before.y);
+    if (traveled > 0) {
+      if (!this.travelSegment || before.speed === 0) this.travelSegment = { gear: before.gear, distance: 0 };
+      this.travelSegment.distance += traveled;
+    }
     this.vehicle=next;
     const body=carRect(next);
     const currentLines=new Set<string>();
@@ -270,7 +279,7 @@ export class Simulation {
       if(intersects(body,b)) currentLines.add(b.id);
     }
     if(crossedLines.length) this.crossings++;
-    if(this.phase==='ready'&&Math.hypot(next.x-before.x,next.y-before.y)>1e-7) {
+    if(this.phase==='ready'&&traveled>1e-7) {
       this.replay.capture({time:0, vehicle:before, lines:this.lines, force:true});
       this.phase='running';
     }

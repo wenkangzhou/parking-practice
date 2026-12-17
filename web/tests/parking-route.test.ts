@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
 import { findCurbRoute, findParkingRoute } from '../src/parking-route';
-import { curbClearances } from '../src/curb-clearance';
+import { assessCurbPractice, curbClearances } from '../src/curb-clearance';
 import { predictVehicle } from '../src/guides';
 import { scenarioForVehicle } from '../src/scenarios';
 import { carRect, intersects, isInside, normalizeAngle, Simulation, type Vehicle } from '../src/simulation';
@@ -85,4 +85,31 @@ it('贴边微调要求完整入位，已经贴近时无需继续挪动', () => {
   const vehicle = new Simulation(scenario).vehicle;
   expect(findCurbRoute(vehicle, scenario)).toEqual({status:'outside'});
   expect(findCurbRoute({...vehicle, x:-1.45, y:-.20}, scenario)).toEqual({status:'already'});
+});
+
+it.each([
+  ['tail-out', 'parallel-right', 'suv', true],
+  ['tail-out', 'parallel-left', 'sedan', false],
+  ['parallel-far', 'parallel-right', 'sedan', false],
+  ['parallel-far', 'parallel-left', 'suv', true],
+] as const)('%s %s %s 专项从车位内起步，参考路线能达到贴边目标', (exercise, id, modelId, cars) => {
+  const scenario = scenarioForVehicle(id, modelId, cars, 'narrow', exercise);
+  const sim = new Simulation(scenario, modelId);
+  const initial = { ...sim.vehicle };
+  const start = assessCurbPractice(carRect(initial), scenario);
+  expect(start.inside).toBe(true);
+  expect(start.met).toBe(false);
+  expect(start.front).toBeCloseTo(exercise === 'tail-out' ? .22 : .60);
+  if (exercise === 'tail-out') expect(start.rear).toBeGreaterThan(.60);
+  else expect(start.rear).toBeCloseTo(start.front);
+
+  const route = findCurbRoute(initial, scenario);
+  expect(route.status).toBe('route');
+  if (route.status !== 'route') return;
+  const finalPose = route.steps.at(-1)!.poses.at(-1)!;
+  expect(assessCurbPractice(carRect(finalPose), scenario).met).toBe(true);
+  expect(findCurbRoute(finalPose, scenario).status).toBe('already');
+  sim.vehicle = finalPose;
+  sim.reset();
+  expect(sim.vehicle).toEqual(initial);
 });
