@@ -220,6 +220,10 @@
 .guides-toggle {display:flex; align-items:center; gap:6px; min-height:36px; padding:7px 10px; border:1px solid #536446; border-radius:7px; color:#a8b799; font-size:13px; white-space:nowrap;}
 .guides-toggle .icon {width:17px; height:17px;}
 .guides-toggle.active {color:#e4efc8; background:#475838; border-color:#92aa64;}
+.guide-controls {display:flex; align-items:center; gap:3px;}
+#guide-distance {min-height:36px; padding:4px 6px; border:1px solid #536446; border-radius:7px; background:#253329; color:#e4efc8; font:inherit; font-size:12px; cursor:pointer;}
+#guide-distance:disabled {opacity:.5; cursor:default;}
+#guide-distance:focus-visible {outline:2px solid var(--lime); outline-offset:2px;}
 .control-deck .steering-hint {display:none;}
 .control-deck .steering-buttons-wrap {min-width:0;}
 .control-deck .steer-buttons {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:6px;}
@@ -267,6 +271,8 @@
   .steering-presets button {font-size:13px;}
   .guides-toggle {min-height:30px; padding:4px 6px; gap:3px; font-size:11px;}
   .guides-toggle .icon {width:14px; height:14px;}
+  .guide-controls .guides-toggle .icon {display:none;}
+  #guide-distance {min-height:30px; padding:3px; font-size:11px;}
   .scene-actions {gap:3px;}
   .scene-heading {font-size:11px;}
 }
@@ -670,9 +676,28 @@
   .route-modes.hidden + #route-step {grid-area:1 / 1;}
 }
 
+@media (max-width:430px) and (orientation:portrait) {
+  .workspace[data-screen="practice"] .scene-toolbar {
+    height:auto;
+    min-height:0;
+    flex-direction:column;
+    align-items:stretch;
+    gap:4px;
+    padding-block:5px;
+  }
+  .workspace[data-screen="practice"] .scene-actions {justify-content:space-between;}
+}
+
+@media (max-width:350px) and (orientation:portrait) {
+  .workspace[data-screen="practice"] .scene-actions {gap:2px;}
+  .workspace[data-screen="practice"] .view-switch {padding-inline:2px;}
+  .workspace[data-screen="practice"] .view-switch button {padding-inline:3px;}
+  .workspace[data-screen="practice"] .guides-toggle {padding-inline:4px;}
+}
+
 .result-view-actions {display:flex; gap:8px; margin-bottom:11px;}
 .result-view-actions .inspect-button {width:auto; flex:1; margin:0; padding:7px 5px;}
-.workspace[data-replay="on"] :is(.telemetry,.guides-toggle) {display:none;}
+.workspace[data-replay="on"] :is(.telemetry,.guides-toggle,.guide-controls) {display:none;}
 .workspace[data-replay="on"] .scene-column #world {bottom:0;}
 .replay-panel {
   flex-shrink:0;

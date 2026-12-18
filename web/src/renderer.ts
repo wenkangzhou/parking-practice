@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { CAR, carRect, corners, type Rect, type Scenario, type Simulation, type Vehicle } from './simulation';
 import { ParkingGuides } from './guides-renderer';
+import { GUIDE_DISTANCE, type GuideDistance } from './guides';
 import { CollisionMarker } from './collision-marker';
 import { ParkingRouteOverlay } from './parking-route-overlay';
 import type { RouteStep } from './parking-route';
@@ -74,6 +75,7 @@ export class ParkingRenderer {
   private routeOverlay:ParkingRouteOverlay;
   private reviewing=false;
   private guidesEnabled=true;
+  private guideDistance: GuideDistance = GUIDE_DISTANCE;
   constructor(private container:HTMLElement,private onLost:()=>void) {
     this.renderer=new THREE.WebGLRenderer({antialias:true,alpha:false,powerPreference:'high-performance'});
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio,1.5));this.renderer.shadowMap.enabled=true;this.renderer.shadowMap.type=THREE.PCFSoftShadowMap;
@@ -145,6 +147,7 @@ export class ParkingRenderer {
   setView(mode:ViewMode) {this.mode=mode;this.resize();}
   get view(){return this.mode;}
   setGuides(enabled:boolean){this.guidesEnabled=enabled;this.dirty=true;}
+  setGuideDistance(distance: GuideDistance) { this.guideDistance = distance; this.dirty = true; }
   setParkingRoute(steps:readonly RouteStep[],selected:number){this.routeOverlay.setRoute(steps,selected);this.dirty=true;}
   setReview(enabled:boolean){this.reviewing=enabled;this.dirty=true;}
   setReplayTrail(frames:readonly ReplayFrame[]){
@@ -202,7 +205,7 @@ export class ParkingRenderer {
     for(const [id,mesh] of this.boundaryMeshes)(mesh.material as THREE.MeshStandardMaterial).color.set(state?.lines.has(id)?'#ff9377':'#e8edda');
     const camera=this.mode==='top'?this.top:this.outside;
     this.guides.show(!!state&&this.guidesEnabled&&!this.reviewing&&!this.routeOverlay.visible);
-    this.guides.update(vehicle,this.scenario.obstacles,camera,this.container.clientWidth,this.container.clientHeight);
+    this.guides.update(vehicle,this.scenario.obstacles,camera,this.container.clientWidth,this.container.clientHeight,this.guideDistance);
     if(redrawOverlay)this.routeOverlay.draw(camera,this.container.clientWidth,this.container.clientHeight);
     this.collisionMarker.update(state?.collision,camera,this.container.clientWidth,this.container.clientHeight);
     this.renderer.render(this.scene,camera);

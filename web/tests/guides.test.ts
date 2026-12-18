@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { CAR, carRect, emptyInput, integrate, intersects, type Obstacle, type Vehicle } from '../src/simulation';
 import { MAX_WHEEL_DEGREES, describeSteering, steeringToWheel, wheelToSteering } from '../src/steering';
-import { predictGuides, predictVehicle } from '../src/guides';
+import { guideTarget, GUIDE_DISTANCES, predictGuides, predictVehicle } from '../src/guides';
 
 const vehicle = (gear: 'D' | 'R' = 'R', steering = 0): Vehicle => ({ x: 0, y: 0, heading: 0, speed: 0, steering, gear,modelId:'sedan' });
 
@@ -43,6 +43,26 @@ describe('停车预测辅助线', () => {
       expect(actual.heading).toBeCloseTo(predicted.heading, 5);
     }
   });
+  it.each(['D', 'R'] as const)('%s 挡三档虚线框按当前转角定位，轮迹仍延伸到 7 米', gear => {
+    const start = vehicle(gear, wheelToSteering(-360));
+    const guide = predictGuides(start);
+    for (const distance of GUIDE_DISTANCES) {
+      const target = guideTarget(guide, distance);
+      expect(target?.distance).toBe(distance);
+      expect(target?.vehicle).toEqual(predictVehicle(start, distance));
+    }
+    expect(guide.samples.at(-1)?.distance).toBe(7);
+  });
+  it('近距车框可停在障碍前，也可停在更近的所选位置', () => {
+    const obstacle: Obstacle = { id: 'behind', kind: 'car', x: -2.15, y: 0, length: 1, width: 2, heading: 0 };
+    const guide = predictGuides(vehicle(), [obstacle]);
+    expect(guide.collision?.distance).toBeCloseTo(.75);
+    expect(guideTarget(guide, .5)?.distance).toBe(.5);
+    const target = guideTarget(guide, 1)!;
+    expect(target.distance).toBeCloseTo(.70);
+    expect(intersects(carRect(target.vehicle), obstacle)).toBe(false);
+    expect(guideTarget(guide, 7)).toBe(target);
+  });
   it('按整个车身检测预测碰撞，截断在碰撞前且不修改车辆状态', () => {
     const start = vehicle();
     const snapshot = structuredClone(start);
@@ -59,5 +79,6 @@ describe('停车预测辅助线', () => {
     const guide = predictGuides(vehicle(), [{ id: 'contact', kind: 'car', x: -1, y: 0, length: 1, width: 2, heading: 0 }]);
     expect(guide.collision?.distance).toBe(0);
     expect(guide.samples).toHaveLength(0);
+    expect(guideTarget(guide, .5)).toBeUndefined();
   });
 });

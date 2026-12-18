@@ -2,6 +2,8 @@ import { carRect, intersects, type Obstacle, type Point, type Vehicle } from './
 import { getVehicleSpec } from './vehicles';
 
 export const GUIDE_DISTANCE = 7;
+export const GUIDE_DISTANCES = [.5, 1, GUIDE_DISTANCE] as const;
+export type GuideDistance = typeof GUIDE_DISTANCES[number];
 const GUIDE_STEP = .05;
 export type GuideSample = { distance: number; vehicle: Vehicle; left: Point; right: Point };
 export type GuidePrediction = {
@@ -46,4 +48,9 @@ export function predictGuides(vehicle: Vehicle, obstacles: readonly Obstacle[] =
     });
   }
   return { samples };
+}
+
+export function guideTarget({ samples }: GuidePrediction, distance: GuideDistance): GuideSample | undefined {
+  const index = Math.min(Math.round(distance / GUIDE_STEP), samples.length - 1);
+  return index > 0 ? samples[index] : undefined;
 }
