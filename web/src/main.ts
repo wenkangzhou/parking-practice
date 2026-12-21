@@ -9,7 +9,7 @@ import { STEERING_PRESETS, describeSteering, steeringToWheel, wheelToSteering } 
 import { parkingCue, parkingSuggestions } from './parking-coach';
 import { assessCurbPractice, curbClearances, CURB_PRACTICE_GOAL } from './curb-clearance';
 import type { RouteGoal, RouteRequest, RouteResult, RouteStep } from './parking-route';
-import { GUIDE_DISTANCE, GUIDE_DISTANCES } from './guides';
+import { GUIDE_DISTANCE, GUIDE_DISTANCES, predictVehicle } from './guides';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -130,7 +130,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
                 <button data-action="route-parking" id="route-parking" aria-pressed="true">入位路线</button>
                 <button data-action="route-curb" id="route-curb" aria-pressed="false">靠路沿一点</button>
               </div>
-              <p id="route-step" role="status"></p><p id="route-detail"></p><p id="route-note" class="hidden"></p>
+              <p id="route-step" role="status"></p>
+              <div class="route-execution"><p id="route-detail"></p><button type="button" class="hidden" id="route-demo" data-action="route-demo">演示这一步</button></div>
+              <p id="route-note" class="hidden"></p>
             </div>
             <div class="route-actions">
               <button data-action="route-prev" id="route-prev" aria-label="上一段" title="上一段">${icons.left}</button>
@@ -191,6 +193,7 @@ let curbCreepEnabled=true;
 const isCreeping=()=>current.curbExercise ? curbCreepEnabled : creepEnabled;
 let routeOpen=false, routeSteps:RouteStep[]|undefined, routeIndex=0, routeWorker:Worker|undefined;
 let routeGoal:RouteGoal='parking';
+let routeDemo: { step: RouteStep; duration: number; progress: number } | undefined;
 const modeSelect=el<HTMLSelectElement>('practice-mode');
 modeSelect.addEventListener('change',updateHUD);
 const guideDistanceSelect = el<HTMLSelectElement>('guide-distance');
@@ -216,13 +219,32 @@ const inputs=():Input=>{
     creep:isCreeping(),
   };
 };
-function clearInputs(){proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
-function requestCenter(){if(!canDrive())return;steeringTarget=undefined;centerRequested=true;}
-function setPreset(degrees:number){if(!canDrive())return;for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
+function clearInputs(){stopRouteDemo();proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
+function requestCenter(){if(!canDrive())return;stopRouteDemo();steeringTarget=undefined;centerRequested=true;}
+function setPreset(degrees:number){if(!canDrive())return;stopRouteDemo();for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
 function toggleGuides(){if(reviewMode!=='off')return;guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
 function toast(message:string){text('toast',message);visible('toast',true);window.clearTimeout(toastTimer);toastTimer=window.setTimeout(()=>visible('toast',false),2200);}
 function setView(view:ViewMode){renderer?.setView(view);if(screen==='practice'&&reviewMode==='off')preferredView=view;document.querySelectorAll<HTMLButtonElement>('[data-view]').forEach(b=>{b.classList.toggle('active',b.dataset.view===view);b.setAttribute('aria-pressed',String(b.dataset.view===view));});}
 const formatRouteDistance=(distance:number)=>routeGoal==='curb'?`${Math.round(distance*100)} cm`:`${distance.toFixed(1)} m`;
+function stopRouteDemo() {
+  if (!routeDemo) return;
+  routeDemo = undefined;
+  renderer?.setRouteDemo();
+}
+function toggleRouteDemo() {
+  const step = routeSteps?.[routeIndex];
+  if (!current.curbExercise || !step || !canDrive()) return;
+  if (routeDemo && routeDemo.progress < 1) {
+    stopRouteDemo();
+  } else {
+    if (sim.vehicle.speed !== 0 || inputs().drive) return;
+    const duration = Math.max(1.5, step.distance / (CREEP_SPEED_KMH / 3.6));
+    routeDemo = { step, duration, progress: 0 };
+    renderer?.setRouteDemo(step.poses[0]);
+  }
+  updateHUD();
+  el('stage').focus({preventScroll:true});
+}
 function curbRouteNote(step:RouteStep){
   const gaps=step.poses.map(pose=>curbClearances(carRect(pose),current));
   const {front,rear}=gaps[0];
@@ -235,6 +257,7 @@ function curbRouteNote(step:RouteStep){
   return `按路线摆平后，预计前后各留约 ${Math.round(end.front*100)} cm。`;
 }
 function updateRoutePanel(message='',detail=''){
+  stopRouteDemo();
   const active=routeSteps?.[routeIndex];
   const turn=active?.wheelDegrees ? describeSteering(wheelToSteering(active.wheelDegrees)).split(' · ')[0] : '回正';
   text('route-step',active?`第 ${routeIndex+1} / ${routeSteps!.length} 段 · ${active.gear} ${active.gear==='D'?'前进':'倒车'} · ${turn} · 约 ${formatRouteDistance(active.distance)}`:message);
@@ -247,6 +270,7 @@ function updateRoutePanel(message='',detail=''){
   el('route-curb').setAttribute('aria-pressed',String(routeGoal==='curb'));
   el('route-step').dataset.gear=active?.gear??'';
   visible('route-panel',routeOpen);
+  visible('route-demo',!!active&&!!current.curbExercise);
   visible('finish-hint',!routeOpen);
   el('workspace').dataset.route=routeOpen?'on':'off';
   el('workspace').dataset.routeVisible=String(!!active);
@@ -372,7 +396,7 @@ function selectParkingSide(side:ParkingSide){
 function reset(){closeResult();clearInputs();sim.reset();updateHUD();el('stage').focus({preventScroll:true});}
 function pause(){if(screen!=='practice')return;if(reviewMode==='replay'){setReplayPlaying(false);return;}clearInputs();sim.pause();updateHUD();}
 function resume(){clearInputs();sim.resume();updateHUD();el('stage').focus({preventScroll:true});}
-function gear(value:'D'|'R'){if(!sim.setGear(value))toast('请先停车，再切换挡位');else toast(`已切换${value==='R'?'倒车':'前进'}挡，请重新按住行驶踏板`);updateHUD();}
+function gear(value:'D'|'R'){stopRouteDemo();if(!sim.setGear(value))toast('请先停车，再切换挡位');else toast(`已切换${value==='R'?'倒车':'前进'}挡，请重新按住行驶踏板`);updateHUD();}
 function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
@@ -388,6 +412,7 @@ function action(name:string){
   else if(name==='route-curb')requestParkingRoute('curb');
   else if(name==='route-prev')selectRouteStep(-1);
   else if(name==='route-next')selectRouteStep(1);
+  else if(name==='route-demo')toggleRouteDemo();
   else if(name==='inspect')inspectResult();
   else if(name==='replay')openReplay();
   else if(name==='toggle-replay')toggleReplay();
@@ -616,7 +641,10 @@ function updateHUD(){
     routeSteps=undefined;
     updateRoutePanel('已偏离参考路线','停稳后点“重算”，用当前位置重新规划。');
   }
-  if(routeSteps)text('route-detail',routeProgress(v,routeSteps[routeIndex]));
+  if (routeDemo) {
+    const { progress, step } = routeDemo;
+    text('route-detail',progress < 1 ? `示范车已走 ${formatRouteDistance(step.distance * progress)} · 共 ${formatRouteDistance(step.distance)}` : '示范车已到停点，可以照着练。');
+  } else if(routeSteps)text('route-detail',routeProgress(v,routeSteps[routeIndex]));
   const curb = current.curbExercise && assessCurbPractice(carRect(v), current);
   const coaching = !curb && modeSelect.value === 'guided' && canDrive() && !routeSteps ? parkingCue(sim) : undefined;
   const curbCue = curb && canDrive() && !sim.lines.size && {
@@ -663,6 +691,8 @@ function updateHUD(){
   el<HTMLButtonElement>('route-prev').disabled=!canDrive()||routeIndex===0;
   el<HTMLButtonElement>('route-next').disabled=!canDrive()||routeIndex>=(routeSteps?.length??0)-1;
   el<HTMLButtonElement>('route-replan').disabled=!canDrive()||!!routeWorker;
+  text('route-demo',routeDemo ? (routeDemo.progress < 1 ? '停止演示' : '重播演示') : '演示这一步');
+  el<HTMLButtonElement>('route-demo').disabled=!canDrive()||v.speed!==0||activeInputs.drive;
   document.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled=ended;
   document.querySelector<HTMLButtonElement>('[data-action="guides"]')!.disabled=reviewMode!=='off';
   text('finish-hint',paused?'继续练习后可确认停车':ended?'本次练习已结束':sim.canConfirm?'可继续调整，满意后点击“停车完毕”。':'请松开行驶踏板或刹车停稳后提交。');
@@ -672,7 +702,19 @@ function updateHUD(){
 }
 function frame(now:number){
   const dt=Math.max(0,Math.min((now-(last||now))/1000,.1));last=now;
-  if(screen==='practice'&&(sim.phase==='ready'||sim.phase==='running')){
+  if (routeDemo) {
+    const { drive, brake, left, right } = inputs();
+    if (drive || brake || left || right || wheelDrag) stopRouteDemo();
+  }
+  if (routeDemo && routeDemo.progress < 1) {
+    accumulator = 0;
+    const { step, duration } = routeDemo;
+    routeDemo.progress = Math.min(1, routeDemo.progress + dt / duration);
+    const pose = routeDemo.progress < 1
+      ? predictVehicle(step.poses[0], step.distance * routeDemo.progress)
+      : step.poses.at(-1);
+    renderer?.setRouteDemo(pose);
+  } else if(canDrive()){
     accumulator=Math.min(accumulator+dt,STEP*5);
     while(accumulator>=STEP){sim.step(inputs());if(Math.abs(sim.vehicle.steering)<1e-8)centerRequested=false;accumulator-=STEP;}
   }else accumulator=0;

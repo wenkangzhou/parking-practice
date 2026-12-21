@@ -526,6 +526,10 @@
 }
 .parking-route-overlay {position:absolute; inset:0; width:100%; height:100%; pointer-events:none; overflow:hidden;}
 .parking-route-overlay text {font:600 12px system-ui,sans-serif; text-anchor:middle; dominant-baseline:central;}
+.route-demo-car {stroke-linejoin:round;}
+.route-demo-car polygon {fill:currentColor; stroke:#17352d;}
+.route-demo-car polygon:first-child {fill-opacity:.52; stroke:currentColor; stroke-width:2;}
+.route-demo-car polygon:nth-child(2) {fill:#18372e; fill-opacity:.68; stroke:currentColor;}
 .route-toggle {color:#b5dcda; border-color:#587a71;}
 .route-toggle:hover, .route-toggle.active {color:#cbf4e8; background:#344d43; border-color:#8bbcaa;}
 .route-toggle:disabled {opacity:.45;}
@@ -535,6 +539,9 @@
 .route-modes button {min-height:32px; padding:4px 9px; border:1px solid #536b5f; border-radius:6px; color:#b8cec0; font-size:12px; white-space:nowrap;}
 .route-modes button[aria-pressed="true"] {background:#3a5949; color:#e4f4d9; border-color:#8bbcaa;}
 .route-copy #route-note {color:#d4deb7;}
+.route-execution {display:flex; align-items:center; justify-content:space-between; gap:6px;}
+#route-demo {flex:none; min-width:78px; min-height:34px; padding:4px 7px; border:1px solid #8bbcaa; border-radius:6px; background:#3a5949; color:#e4f4d9; font-size:12px;}
+#route-demo:hover:not(:disabled) {background:#486d56;}
 .curb-readouts {display:grid; grid-template-columns:1fr; gap:7px; border-top:1px solid #53644766; padding:9px 0 4px; color:#a4b497; font-size:11px;}
 .curb-readouts span {display:flex; align-items:baseline; justify-content:space-between; gap:6px; white-space:nowrap;}
 .curb-readouts strong {color:#dde7cf; font-size:13px; font-weight:500; font-variant-numeric:tabular-nums;}
@@ -673,6 +680,8 @@
   .route-actions {grid-area:1 / 2; gap:4px;}
   .route-actions button {min-width:34px; padding-inline:5px;}
   .route-copy p {grid-column:1/-1; line-height:1.35;}
+  .route-execution {grid-column:1/-1;}
+  #route-demo {min-height:30px; font-size:11px;}
   .route-modes.hidden + #route-step {grid-area:1 / 1;}
 }
 
