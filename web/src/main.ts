@@ -1,5 +1,5 @@
 import './style.css';
-import { CAR, CREEP_SPEED_KMH, STEP, Simulation, carRect, isInside, normalizeAngle, parkingSideLabel, type CurbExercise, type ParkingAssessment, type ParkingSide, type Input, type Scenario, type Vehicle } from './simulation';
+import { CAR, CREEP_SPEED_KMH, STEP, Simulation, carRect, isInside, normalizeAngle, parkingSideLabel, type CurbExercise, type ParkingAssessment, type ParkingSide, type Input, type Point, type Scenario, type Vehicle } from './simulation';
 import { curbExercises, scenarios, scenarioForVehicle } from './scenarios';
 import { DEFAULT_VEHICLE, VEHICLE_MODELS, getVehicleSpec, type VehicleModelId } from './vehicles';
 import { ProximityAudio } from './proximity-audio';
@@ -10,6 +10,7 @@ import { parkingCue, parkingSuggestions } from './parking-coach';
 import { assessCurbPractice, curbClearances, CURB_PRACTICE_GOAL } from './curb-clearance';
 import type { RouteGoal, RouteRequest, RouteResult, RouteStep } from './parking-route';
 import { GUIDE_DISTANCE, GUIDE_DISTANCES, predictVehicle } from './guides';
+import { routeFollowCue } from './route-follow';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -100,7 +101,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
         <div class="scene-legend"><span><i class="legend-car"></i>你的车辆</span><span><i class="legend-target"></i>目标车位</span></div>
         <div class="preview-caption" id="preview-caption"><span class="caption-rule"></span><div>让练习，变得轻松一点。<small>两个停车场景，两种观察视角。</small></div></div>
         <div class="feedback practice-only" id="feedback" role="status" aria-live="polite"><span class="feedback-icon">${icons.target}</span><div><span id="coach-step" class="coach-step hidden"></span><strong id="feedback-title"></strong><span id="feedback-detail"></span></div></div>
-        <div class="telemetry practice-only"><div class="speed"><strong id="speed">0.0</strong><span>km/h</span><b id="gear-badge">R</b></div><div class="stat-line"><span>最近障碍</span><strong id="distance">—</strong></div><div class="stat-line"><span>方向偏差</span><strong id="angle">0°</strong></div>
+        <div class="telemetry practice-only"><div class="speed"><strong id="speed">0.0</strong><span>km/h</span><b id="gear-badge">R</b></div><div class="stat-line"><span><span class="stat-prefix">最近</span>障碍</span><strong id="distance">—</strong></div><div class="stat-line"><span><span class="stat-prefix">方向</span>偏差</span><strong id="angle">0°</strong></div>
           <div class="stat-line travel-readout"><span>本段</span><strong id="travel-distance">0 cm</strong></div>
           <div class="curb-readouts hidden" id="curb-readouts" role="group" aria-label="实时路沿余量"><span>车头距路沿 <strong id="curb-front">—</strong></span><span>车尾距路沿 <strong id="curb-rear">—</strong></span></div>
         </div>
@@ -131,7 +132,11 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
                 <button data-action="route-curb" id="route-curb" aria-pressed="false">靠路沿一点</button>
               </div>
               <p id="route-step" role="status"></p>
-              <div class="route-execution"><p id="route-detail"></p><button type="button" class="hidden" id="route-demo" data-action="route-demo">演示这一步</button></div>
+              <div class="route-execution">
+                <p id="route-detail"></p>
+                <button type="button" class="hidden" id="route-follow" data-action="route-follow" aria-pressed="false" title="核对操作，停稳到位后自动切段">跟练</button>
+                <button type="button" class="hidden" id="route-demo" data-action="route-demo">演示这一步</button>
+              </div>
               <p id="route-note" class="hidden"></p>
             </div>
             <div class="route-actions">
@@ -194,6 +199,7 @@ const isCreeping=()=>current.curbExercise ? curbCreepEnabled : creepEnabled;
 let routeOpen=false, routeSteps:RouteStep[]|undefined, routeIndex=0, routeWorker:Worker|undefined;
 let routeGoal:RouteGoal='parking';
 let routeDemo: { step: RouteStep; duration: number; progress: number } | undefined;
+let routeFollowStart: Point | undefined;
 const modeSelect=el<HTMLSelectElement>('practice-mode');
 modeSelect.addEventListener('change',updateHUD);
 const guideDistanceSelect = el<HTMLSelectElement>('guide-distance');
@@ -245,6 +251,15 @@ function toggleRouteDemo() {
   updateHUD();
   el('stage').focus({preventScroll:true});
 }
+function toggleRouteFollow() {
+  if (!current.curbExercise || !routeSteps || !canDrive()) return;
+  stopRouteDemo();
+  const { x, y } = sim.vehicle;
+  routeFollowStart = routeFollowStart ? undefined : { x, y };
+  el('route-follow').setAttribute('aria-pressed', String(!!routeFollowStart));
+  updateHUD();
+  el('stage').focus({preventScroll:true});
+}
 function curbRouteNote(step:RouteStep){
   const gaps=step.poses.map(pose=>curbClearances(carRect(pose),current));
   const {front,rear}=gaps[0];
@@ -259,6 +274,10 @@ function curbRouteNote(step:RouteStep){
 function updateRoutePanel(message='',detail=''){
   stopRouteDemo();
   const active=routeSteps?.[routeIndex];
+  if (active && routeFollowStart) {
+    const { x, y } = sim.vehicle;
+    routeFollowStart = { x, y };
+  }
   const turn=active?.wheelDegrees ? describeSteering(wheelToSteering(active.wheelDegrees)).split(' · ')[0] : '回正';
   text('route-step',active?`第 ${routeIndex+1} / ${routeSteps!.length} 段 · ${active.gear} ${active.gear==='D'?'前进':'倒车'} · ${turn} · 约 ${formatRouteDistance(active.distance)}`:message);
   text('route-detail',active?routeProgress(sim.vehicle,active):detail);
@@ -271,6 +290,9 @@ function updateRoutePanel(message='',detail=''){
   el('route-step').dataset.gear=active?.gear??'';
   visible('route-panel',routeOpen);
   visible('route-demo',!!active&&!!current.curbExercise);
+  visible('route-follow',!!active&&!!current.curbExercise);
+  el('route-follow').setAttribute('aria-pressed', String(!!routeFollowStart));
+  delete el('route-detail').dataset.follow;
   visible('finish-hint',!routeOpen);
   el('workspace').dataset.route=routeOpen?'on':'off';
   el('workspace').dataset.routeVisible=String(!!active);
@@ -281,6 +303,7 @@ function updateRoutePanel(message='',detail=''){
 function stopRouteSearch(){routeWorker?.terminate();routeWorker=undefined;}
 function closeParkingRoute(){
   if(!routeOpen)return;
+  routeFollowStart=undefined;
   stopRouteSearch();routeOpen=false;routeSteps=undefined;routeIndex=0;routeGoal='parking';updateRoutePanel();
 }
 function nearRoutePose(vehicle:Vehicle, pose:Vehicle, distance:number, heading:number){
@@ -306,7 +329,22 @@ function routeProgress(vehicle:Vehicle, step:RouteStep){
   if(routeGoal==='curb'&&routeIndex===routeSteps!.length-1)return '接近最后停点。停稳后回正，核对车头和车尾余量。';
   return routeIndex===routeSteps!.length-1?'接近最后停点，检查入位后可确认停车。':`接近 ${stop} 号点，停稳后可查看下一段。`;
 }
-function requestParkingRoute(goal:RouteGoal=routeGoal){
+function updateRouteFollow(vehicle: Vehicle, driveHeld: boolean) {
+  if (!routeSteps || !routeFollowStart) return;
+  let cue = routeFollowCue(vehicle, routeSteps[routeIndex], driveHeld);
+  const moved = Math.hypot(vehicle.x - routeFollowStart.x, vehicle.y - routeFollowStart.y) > .004;
+  if (cue.kind === 'reached' && moved && routeIndex < routeSteps.length - 1) {
+    // Record a new start position for every selected step, including steps selected manually.
+    routeIndex++;
+    updateRoutePanel();
+    cue = routeFollowCue(vehicle, routeSteps[routeIndex], driveHeld);
+  }
+  const lastStop = cue.kind === 'reached' && routeIndex === routeSteps.length - 1;
+  const finalHint = routeGoal === 'curb' ? '已到最后停点，回正后核对路沿余量。' : '已到入位停点，可继续「靠路沿一点」。';
+  text('route-detail', lastStop ? finalHint : cue.message);
+  el('route-detail').dataset.follow = cue.kind;
+}
+function requestParkingRoute(goal:RouteGoal=routeGoal, retryAsParking=false){
   if(!canDrive())return;
   if(!sim.canConfirm||inputs().drive){toast('先松开踏板或刹车停稳，再查看路线');return;}
   stopRouteSearch();routeOpen=true;routeGoal=goal;routeSteps=undefined;routeIndex=0;
@@ -331,6 +369,10 @@ function requestParkingRoute(goal:RouteGoal=routeGoal){
         unavailable();
         return;
       } else if(event.data.status==='outside') {
+        if (retryAsParking && goal === 'curb') {
+          requestParkingRoute('parking');
+          return;
+        }
         updateRoutePanel('先把车身完整停入侧方车位','可先用“入位路线”。停稳入位后再选择“靠路沿一点”。');
       } else if(event.data.status==='already') {
         updateRoutePanel(goal==='curb'?'车身已平行并贴近路沿':'车身已停正并完整入位','满意后可以点“停车完毕”查看结果。');
@@ -407,12 +449,13 @@ function action(name:string){
   }
   else if(name==='guides')toggleGuides();
   else if(name==='route'){if(routeOpen){closeParkingRoute();updateHUD();el('stage').focus({preventScroll:true});}else requestParkingRoute(current.curbExercise ? 'curb' : routeGoal);}
-  else if(name==='route-replan')requestParkingRoute();
+  else if(name==='route-replan')requestParkingRoute(routeGoal,!!routeFollowStart);
   else if(name==='route-parking')requestParkingRoute('parking');
   else if(name==='route-curb')requestParkingRoute('curb');
   else if(name==='route-prev')selectRouteStep(-1);
   else if(name==='route-next')selectRouteStep(1);
   else if(name==='route-demo')toggleRouteDemo();
+  else if(name==='route-follow')toggleRouteFollow();
   else if(name==='inspect')inspectResult();
   else if(name==='replay')openReplay();
   else if(name==='toggle-replay')toggleReplay();
@@ -636,15 +679,22 @@ function showResult(result:ParkingAssessment){
 function updateHUD(){
   if(screen!=='practice')return;
   const v=sim.vehicle,nearest=sim.nearest;
+  const activeInputs=inputs();
   const [routeDistanceTolerance,routeAngleTolerance]=routeGoal==='curb'?[.18,.1]:[.38,.16];
-  if(canDrive()&&routeSteps&&!routeSteps.some(step=>step.poses.some(pose=>nearRoutePose(v,pose,routeDistanceTolerance,routeAngleTolerance)))){
+  if(canDrive()&&!routeFollowStart&&routeSteps&&!routeSteps.some(step=>step.poses.some(pose=>nearRoutePose(v,pose,routeDistanceTolerance,routeAngleTolerance)))){
     routeSteps=undefined;
     updateRoutePanel('已偏离参考路线','停稳后点“重算”，用当前位置重新规划。');
   }
   if (routeDemo) {
     const { progress, step } = routeDemo;
     text('route-detail',progress < 1 ? `示范车已走 ${formatRouteDistance(step.distance * progress)} · 共 ${formatRouteDistance(step.distance)}` : '示范车已到停点，可以照着练。');
-  } else if(routeSteps)text('route-detail',routeProgress(v,routeSteps[routeIndex]));
+    delete el('route-detail').dataset.follow;
+  } else if (routeFollowStart && routeSteps && canDrive()) {
+    updateRouteFollow(v, activeInputs.drive);
+  } else if (routeSteps) {
+    text('route-detail', routeProgress(v, routeSteps[routeIndex]));
+    delete el('route-detail').dataset.follow;
+  }
   const curb = current.curbExercise && assessCurbPractice(carRect(v), current);
   const coaching = !curb && modeSelect.value === 'guided' && canDrive() && !routeSteps ? parkingCue(sim) : undefined;
   const curbCue = curb && canDrive() && !sim.lines.size && {
@@ -679,7 +729,7 @@ function updateHUD(){
   text('guide-status',routeSteps?'蓝线前进 · 绿线倒车':guidesEnabled?(collision?`预计${v.gear==='R'?'后退':'前进'} ${collision.distance.toFixed(1)} m 触碰障碍`:'黄线轮迹 · 虚线框为预测位置'):'辅助线关闭 · 拖动方向盘转向');
   el('guide-status').dataset.risk=String(!!collision);
   wheel.setAttribute('aria-valuenow',String(-percent));wheel.setAttribute('aria-valuetext',el('steering-label').textContent!);
-  const activeInputs=inputs();document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{const pressed=activeInputs[button.dataset.hold as HoldAction];button.classList.toggle('is-held',pressed);button.setAttribute('aria-pressed',String(pressed));});
+  document.querySelectorAll<HTMLButtonElement>('[data-hold]').forEach(button=>{const pressed=activeInputs[button.dataset.hold as HoldAction];button.classList.toggle('is-held',pressed);button.setAttribute('aria-pressed',String(pressed));});
   document.querySelectorAll<HTMLButtonElement>('[data-gear]').forEach(button=>{button.classList.toggle('selected',button.dataset.gear===v.gear);button.setAttribute('aria-pressed',String(button.dataset.gear===v.gear));});
   const paused=sim.phase==='paused',ended=sim.phase==='completed'||sim.phase==='failed';visible('overlay',paused);visible('pause-card',paused);
   document.querySelectorAll<HTMLButtonElement>('.control-deck button').forEach(button=>button.disabled=paused||ended);

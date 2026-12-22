@@ -4,6 +4,7 @@ import { ParkingReplay } from './replay';
 export const CAR = VEHICLE_MODELS.sedan;
 export const STEP = 1 / 60;
 export const CREEP_SPEED_KMH = 0.8;
+export const COAST_DECELERATION = 2;
 export type Point = { x: number; y: number };
 export type Rect = Point & { length: number; width: number; heading: number; id?: string };
 export type Vehicle = Point & { heading: number; speed: number; steering: number; gear: 'D' | 'R'; modelId: VehicleModelId };
@@ -126,7 +127,7 @@ export function integrate(v: Vehicle, input: Input, dt: number): Vehicle {
   else if(!input.left&&!input.right&&typeof input.steeringTarget==='number'&&Number.isFinite(input.steeringTarget)) next.steering=approach(v.steering,Math.max(-spec.maxSteering,Math.min(spec.maxSteering,input.steeringTarget)),steeringRate*dt);
   const speedLimit = input.creep ? Math.min(spec.maxSpeed, CREEP_SPEED_KMH / 3.6) : spec.maxSpeed;
   const target = input.drive && !input.brake ? (v.gear === 'D' ? 1 : -1) * speedLimit : 0;
-  next.speed=approach(v.speed,target,(input.brake?3:input.drive?0.6:2)*dt);
+  next.speed=approach(v.speed,target,(input.brake?3:input.drive?0.6:COAST_DECELERATION)*dt);
   const speed=(v.speed+next.speed)/2;
   const omega=speed/spec.wheelbase*Math.tan((v.steering+next.steering)/2);
   next.x+=speed*Math.cos(v.heading+omega*dt/2)*dt;
