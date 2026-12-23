@@ -21,16 +21,16 @@ it('停早时按两点之间的实际位置计算剩余距离', () => {
 });
 
 it('提前提示松踏板，并等待踏板松开且速度归零', () => {
-  expect(routeFollowCue({ ...start, x: -.94, speed: -.222 }, step, true).message).toContain('松开踏板');
+  expect(routeFollowCue({ ...start, x: -.94, speed: -.222 }, step, true)).toMatchObject({ voice: 'release', message: '接近停点，松开踏板。' });
   const atStop = { ...start, x: -.98 };
-  expect(routeFollowCue({ ...atStop, speed: -.01 }, step, false).message).toContain('等车停稳');
+  expect(routeFollowCue({ ...atStop, speed: -.01 }, step, false)).toEqual({ kind: 'warning', message: '到停点了，等车停稳。' });
   expect(routeFollowCue(atStop, step, true).kind).not.toBe('reached');
   expect(routeFollowCue(atStop, step, false).kind).toBe('reached');
 });
 
 it('车身角度不对、横向偏离和倒过头的情况不能切段', () => {
   expect(routeFollowCue({ ...start, x: -1, heading: 4 * Math.PI / 180 }, step, false).kind).toBe('warning');
-  expect(routeFollowCue({ ...start, x: -1, y: .24 }, step, false).message).toContain('重算');
+  expect(routeFollowCue({ ...start, x: -1, y: .24 }, step, false)).toMatchObject({ voice: 'replan', message: '偏离本段路线，点「重算」。' });
   expect(routeFollowCue({ ...start, x: -1.08 }, step, false).message).toContain('已过停点约 8 cm');
 });
 

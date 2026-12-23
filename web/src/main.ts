@@ -10,7 +10,8 @@ import { parkingCue, parkingSuggestions } from './parking-coach';
 import { assessCurbPractice, curbClearances, CURB_PRACTICE_GOAL } from './curb-clearance';
 import type { RouteGoal, RouteRequest, RouteResult, RouteStep } from './parking-route';
 import { GUIDE_DISTANCE, GUIDE_DISTANCES, predictVehicle } from './guides';
-import { routeFollowCue } from './route-follow';
+import { routeFollowCue, routeTurnLabel } from './route-follow';
+import { RouteFollowSpeech } from './route-follow-speech';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -135,6 +136,7 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
               <div class="route-execution">
                 <p id="route-detail"></p>
                 <button type="button" class="hidden" id="route-follow" data-action="route-follow" aria-pressed="false" title="核对操作，停稳到位后自动切段">跟练</button>
+                <button type="button" class="hidden" id="route-voice" data-action="route-voice" aria-label="跟练语音" aria-pressed="false" title="跟练语音">${icons.sound}<span>语音</span></button>
                 <button type="button" class="hidden" id="route-demo" data-action="route-demo">演示这一步</button>
               </div>
               <p id="route-note" class="hidden"></p>
@@ -191,6 +193,10 @@ let nearbyCars=true;let roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH;let reviewMode:
 let replayTime=0, replayPlaying=false;
 let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);let sim=new Simulation(current,modelId);
 const proximityAudio=new ProximityAudio();
+const routeSpeech = new RouteFollowSpeech(() => {
+  updateRouteVoiceButton();
+  toast('当前设备的跟练语音暂时不可用。');
+});
 let preferredView:ViewMode='top';let renderer:ParkingRenderer|undefined;
 let guidesEnabled=true;
 let creepEnabled=false;
@@ -225,7 +231,7 @@ const inputs=():Input=>{
     creep:isCreeping(),
   };
 };
-function clearInputs(){stopRouteDemo();proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
+function clearInputs(){stopRouteDemo();routeSpeech.stop();proximityAudio.stop();keys.clear();pointers.clear();buttonKeys.clear();wheelDrag=undefined;steeringTarget=undefined;centerRequested=false;document.querySelectorAll('.is-held,.is-dragging').forEach(b=>b.classList.remove('is-held','is-dragging'));accumulator=0;}
 function requestCenter(){if(!canDrive())return;stopRouteDemo();steeringTarget=undefined;centerRequested=true;}
 function setPreset(degrees:number){if(!canDrive())return;stopRouteDemo();for(const key of ['KeyA','KeyD','ArrowLeft','ArrowRight'])keys.delete(key);for(const [id,hold] of pointers)if(hold==='left'||hold==='right')pointers.delete(id);buttonKeys.delete('left');buttonKeys.delete('right');wheelDrag=undefined;el('steering-wheel').classList.remove('is-dragging');centerRequested=false;steeringTarget=wheelToSteering(degrees);updateHUD();el('stage').focus({preventScroll:true});}
 function toggleGuides(){if(reviewMode!=='off')return;guidesEnabled=!guidesEnabled;el('workspace').dataset.guides=guidesEnabled?'on':'off';renderer?.setGuides(guidesEnabled);const button=document.querySelector<HTMLButtonElement>('[data-action="guides"]')!;button.classList.toggle('active',guidesEnabled);button.setAttribute('aria-pressed',String(guidesEnabled));updateHUD();el('stage').focus({preventScroll:true});}
@@ -244,6 +250,7 @@ function toggleRouteDemo() {
     stopRouteDemo();
   } else {
     if (sim.vehicle.speed !== 0 || inputs().drive) return;
+    routeSpeech.stop();
     const duration = Math.max(1.5, step.distance / (CREEP_SPEED_KMH / 3.6));
     routeDemo = { step, duration, progress: 0 };
     renderer?.setRouteDemo(step.poses[0]);
@@ -256,7 +263,25 @@ function toggleRouteFollow() {
   stopRouteDemo();
   const { x, y } = sim.vehicle;
   routeFollowStart = routeFollowStart ? undefined : { x, y };
+  if (!routeFollowStart) routeSpeech.setEnabled(false);
   el('route-follow').setAttribute('aria-pressed', String(!!routeFollowStart));
+  updateHUD();
+  el('stage').focus({preventScroll:true});
+}
+function updateRouteVoiceButton() {
+  const button = el<HTMLButtonElement>('route-voice');
+  const speaking = routeSpeech.speaking;
+  visible('route-voice', !!routeFollowStart && !!routeSteps?.[routeIndex]);
+  button.setAttribute('aria-pressed', String(routeSpeech.enabled));
+  button.dataset.speaking = String(!!speaking);
+  button.disabled = !canDrive() || !routeSpeech.available;
+  if (speaking) button.title = `正在播报「${speaking}」`;
+  else if (routeSpeech.lastSpoken) button.title = `上次播报「${routeSpeech.lastSpoken}」`;
+  else button.title = routeSpeech.available ? '跟练语音' : '当前浏览器不支持跟练语音';
+}
+function toggleRouteVoice() {
+  if (!routeFollowStart || !routeSteps || !canDrive()) return;
+  routeSpeech.setEnabled(!routeSpeech.enabled);
   updateHUD();
   el('stage').focus({preventScroll:true});
 }
@@ -271,14 +296,15 @@ function curbRouteNote(step:RouteStep){
   const end=curbClearances(carRect(routeSteps!.at(-1)!.poses.at(-1)!),current);
   return `按路线摆平后，预计前后各留约 ${Math.round(end.front*100)} cm。`;
 }
-function updateRoutePanel(message='',detail=''){
+function updateRoutePanel(message='',detail='',finishRelease=false){
   stopRouteDemo();
+  routeSpeech.newStep(finishRelease);
   const active=routeSteps?.[routeIndex];
   if (active && routeFollowStart) {
     const { x, y } = sim.vehicle;
     routeFollowStart = { x, y };
   }
-  const turn=active?.wheelDegrees ? describeSteering(wheelToSteering(active.wheelDegrees)).split(' · ')[0] : '回正';
+  const turn=routeTurnLabel(active?.wheelDegrees ?? 0);
   text('route-step',active?`第 ${routeIndex+1} / ${routeSteps!.length} 段 · ${active.gear} ${active.gear==='D'?'前进':'倒车'} · ${turn} · 约 ${formatRouteDistance(active.distance)}`:message);
   text('route-detail',active?routeProgress(sim.vehicle,active):detail);
   const curbStep=active&&routeGoal==='curb';
@@ -304,6 +330,7 @@ function stopRouteSearch(){routeWorker?.terminate();routeWorker=undefined;}
 function closeParkingRoute(){
   if(!routeOpen)return;
   routeFollowStart=undefined;
+  routeSpeech.setEnabled(false);
   stopRouteSearch();routeOpen=false;routeSteps=undefined;routeIndex=0;routeGoal='parking';updateRoutePanel();
 }
 function nearRoutePose(vehicle:Vehicle, pose:Vehicle, distance:number, heading:number){
@@ -336,9 +363,13 @@ function updateRouteFollow(vehicle: Vehicle, driveHeld: boolean) {
   if (cue.kind === 'reached' && moved && routeIndex < routeSteps.length - 1) {
     // Record a new start position for every selected step, including steps selected manually.
     routeIndex++;
-    updateRoutePanel();
-    cue = routeFollowCue(vehicle, routeSteps[routeIndex], driveHeld);
+    updateRoutePanel('', '', true);
+    const next = routeSteps[routeIndex];
+    routeSpeech.speak('step', `挂 ${next.gear} 挡，${routeTurnLabel(next.wheelDegrees)}。`);
+    cue = routeFollowCue(vehicle, next, driveHeld);
   }
+  if (cue.voice === 'release') routeSpeech.speak('release', '松开踏板。');
+  if (cue.voice === 'replan') routeSpeech.speak('replan', '先停稳，再点重算。');
   const lastStop = cue.kind === 'reached' && routeIndex === routeSteps.length - 1;
   const finalHint = routeGoal === 'curb' ? '已到最后停点，回正后核对路沿余量。' : '已到入位停点，可继续「靠路沿一点」。';
   text('route-detail', lastStop ? finalHint : cue.message);
@@ -456,6 +487,7 @@ function action(name:string){
   else if(name==='route-next')selectRouteStep(1);
   else if(name==='route-demo')toggleRouteDemo();
   else if(name==='route-follow')toggleRouteFollow();
+  else if(name==='route-voice')toggleRouteVoice();
   else if(name==='inspect')inspectResult();
   else if(name==='replay')openReplay();
   else if(name==='toggle-replay')toggleReplay();
@@ -743,6 +775,7 @@ function updateHUD(){
   el<HTMLButtonElement>('route-replan').disabled=!canDrive()||!!routeWorker;
   text('route-demo',routeDemo ? (routeDemo.progress < 1 ? '停止演示' : '重播演示') : '演示这一步');
   el<HTMLButtonElement>('route-demo').disabled=!canDrive()||v.speed!==0||activeInputs.drive;
+  updateRouteVoiceButton();
   document.querySelector<HTMLButtonElement>('[data-action="pause"]')!.disabled=ended;
   document.querySelector<HTMLButtonElement>('[data-action="guides"]')!.disabled=reviewMode!=='off';
   text('finish-hint',paused?'继续练习后可确认停车':ended?'本次练习已结束':sim.canConfirm?'可继续调整，满意后点击“停车完毕”。':'请松开行驶踏板或刹车停稳后提交。');

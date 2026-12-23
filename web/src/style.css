@@ -543,9 +543,12 @@
 .route-execution #route-detail {flex:1; min-width:0;}
 #route-detail[data-follow="warning"] {color:#ffe2a6; font-weight:600;}
 #route-detail[data-follow="reached"] {color:#b3f0bf; font-weight:600;}
-#route-follow {flex:none; min-width:44px; min-height:34px; padding:4px 6px; border:1px solid #567069; border-radius:6px; color:#d1ece0; font-size:12px;}
-#route-follow[aria-pressed="true"] {background:#d8eb93; color:#25371e; border-color:#b2c875;}
-#route-follow:hover:not(:disabled):not([aria-pressed="true"]) {background:#38574a;}
+:is(#route-follow,#route-voice) {flex:none; min-width:44px; min-height:34px; padding:4px 6px; border:1px solid #567069; border-radius:6px; color:#d1ece0; font-size:12px;}
+:is(#route-follow,#route-voice)[aria-pressed="true"] {background:#d8eb93; color:#25371e; border-color:#b2c875;}
+:is(#route-follow,#route-voice):hover:not(:disabled):not([aria-pressed="true"]) {background:#38574a;}
+#route-voice {display:flex; align-items:center; justify-content:center; gap:4px; white-space:nowrap;}
+#route-voice .icon {width:14px; height:14px;}
+#route-voice[data-speaking="true"] {box-shadow:inset 0 0 0 1px #5b743a;}
 #route-demo {flex:none; min-width:78px; min-height:34px; padding:4px 7px; border:1px solid #8bbcaa; border-radius:6px; background:#3a5949; color:#e4f4d9; font-size:12px;}
 #route-demo:hover:not(:disabled) {background:#486d56;}
 .curb-readouts {display:grid; grid-template-columns:1fr; gap:7px; border-top:1px solid #53644766; padding:9px 0 4px; color:#a4b497; font-size:11px;}
@@ -687,7 +690,7 @@
   .route-actions button {min-width:34px; padding-inline:5px;}
   .route-copy p {grid-column:1/-1; line-height:1.35;}
   .route-execution {grid-column:1/-1;}
-  #route-demo, #route-follow {min-height:30px; font-size:11px;}
+  #route-demo, #route-follow, #route-voice {min-height:30px; font-size:11px;}
   .route-modes.hidden + #route-step {grid-area:1 / 1;}
 }
 
@@ -710,6 +713,8 @@
   .workspace[data-screen="practice"] .guides-toggle {padding-inline:4px;}
   .workspace[data-screen="practice"] .telemetry {column-gap:5px;}
   .telemetry .stat-prefix {display:none;}
+  #route-voice {min-width:32px; padding-inline:4px;}
+  #route-voice span {display:none;}
 }
 
 .result-view-actions {display:flex; gap:8px; margin-bottom:11px;}

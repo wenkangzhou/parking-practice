@@ -27,7 +27,18 @@ function projectOntoStep(vehicle: Vehicle, step: RouteStep) {
   return { closestDistance, remaining, headingError };
 }
 
-type FollowCue = { kind: 'reached' | 'warning' | 'distance'; message: string };
+export type RouteVoiceCue = 'release' | 'replan' | 'step';
+type FollowCue = { kind: 'reached' | 'warning' | 'distance'; message: string; voice?: Exclude<RouteVoiceCue, 'step'> };
+
+export function routeTurnLabel(wheelDegrees: number) {
+  return wheelDegrees ? describeSteering(wheelToSteering(wheelDegrees)).split(' · ')[0] : '回正';
+}
+
+function stopCue(message: string, driveHeld: boolean): FollowCue {
+  return driveHeld
+    ? { kind: 'warning', message: `${message}，松开踏板。`, voice: 'release' }
+    : { kind: 'warning', message: `${message}，等车停稳。` };
+}
 
 export function routeFollowCue(vehicle: Vehicle, step: RouteStep, driveHeld: boolean): FollowCue {
   const end = step.poses.at(-1)!;
@@ -37,16 +48,16 @@ export function routeFollowCue(vehicle: Vehicle, step: RouteStep, driveHeld: boo
   const waitingForStop = vehicle.speed !== 0 || driveHeld;
   if (Math.hypot(dx, dy) <= tolerance && stopAngle <= headingTolerance) {
     if (!waitingForStop) return { kind: 'reached', message: '已到本段停点。' };
-    return { kind: 'warning', message: driveHeld ? '到停点了，松开踏板。' : '到停点了，等车停稳。' };
+    return stopCue('到停点了', driveHeld);
   }
 
   const { closestDistance, remaining, headingError } = projectOntoStep(vehicle, step);
   const beyond = (dx * Math.cos(end.heading) + dy * Math.sin(end.heading)) * (step.gear === 'D' ? 1 : -1);
   if (remaining < .01 && beyond > tolerance) {
-    return { kind: 'warning', message: waitingForStop ? '已过停点，先停稳。' : `已过停点约 ${centimeters(beyond)} cm，点「重算」。` };
+    return { kind: 'warning', voice: 'replan', message: waitingForStop ? '已过停点，先停稳。' : `已过停点约 ${centimeters(beyond)} cm，点「重算」。` };
   }
   if (closestDistance > .16 || headingError > .12 || remaining < .01) {
-    return { kind: 'warning', message: waitingForStop ? '偏离本段路线，先停稳。' : '偏离本段路线，点「重算」。' };
+    return { kind: 'warning', voice: 'replan', message: waitingForStop ? '偏离本段路线，先停稳。' : '偏离本段路线，点「重算」。' };
   }
   if (vehicle.gear !== step.gear) {
     const changeGear = `这段要挂 ${step.gear} 挡。`;
@@ -54,14 +65,14 @@ export function routeFollowCue(vehicle: Vehicle, step: RouteStep, driveHeld: boo
   }
   const steering = wheelToSteering(step.wheelDegrees);
   if (Math.abs(vehicle.steering - steering) > headingTolerance) {
-    const turn = step.wheelDegrees ? describeSteering(steering).split(' · ')[0] : '把方向回正';
+    const turn = step.wheelDegrees ? routeTurnLabel(step.wheelDegrees) : '把方向回正';
     return { kind: 'warning', message: waitingForStop ? `先停稳，再${turn}。` : `这段需要${turn}，到位再踩踏板。` };
   }
   const speed = Math.abs(vehicle.speed);
   // Allow a short response window and the simulator's coasting distance after pedal release.
   const releaseDistance = speed * .25 + speed * speed / (2 * COAST_DECELERATION);
   if (speed > 0 && remaining <= Math.max(tolerance, releaseDistance)) {
-    return { kind: 'warning', message: driveHeld ? '接近停点，松开踏板。' : '接近停点，等车停稳。' };
+    return stopCue('接近停点', driveHeld);
   }
   return { kind: 'distance', message: `还差约 ${centimeters(remaining)} cm${waitingForStop ? '' : '，可以慢慢挪'}。` };
 }
