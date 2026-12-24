@@ -1,4 +1,5 @@
 import type { CollisionContact, Vehicle } from './simulation';
+import type { RouteStep } from './parking-route';
 
 export type ReplayFrame = {
   time: number;
@@ -8,6 +9,7 @@ export type ReplayFrame = {
 };
 
 export type ReplayEvent = { time: number; kind: 'crossing' | 'collision' };
+export type ReplayRouteStop = { time: number; routeNumber: number; stepNumber: number; target: Vehicle };
 
 type Capture = ReplayFrame & { crossed?: readonly string[]; force?: boolean };
 const sampleInterval = .1;
@@ -15,15 +17,22 @@ const sampleInterval = .1;
 export class ParkingReplay {
   private frames: ReplayFrame[] = [];
   private events: ReplayEvent[] = [];
+  private stops: ReplayRouteStop[] = [];
+  private routeNumbers = new WeakMap<readonly RouteStep[], number>();
+  private nextRouteNumber = 1;
   private interval = sampleInterval;
 
   get samples(): readonly ReplayFrame[] { return this.frames; }
   get marks(): readonly ReplayEvent[] { return this.events; }
+  get routeStops(): readonly ReplayRouteStop[] { return this.stops; }
   get duration() { return this.frames.at(-1)?.time ?? 0; }
 
   reset() {
     this.frames = [];
     this.events = [];
+    this.stops = [];
+    this.routeNumbers = new WeakMap();
+    this.nextRouteNumber = 1;
     this.interval = sampleInterval;
   }
 
@@ -41,10 +50,20 @@ export class ParkingReplay {
     if (this.frames.length > 18_000) this.thinSamples();
   }
 
+  captureRouteStop(frame: ReplayFrame, route: readonly RouteStep[], stepIndex: number) {
+    const target = route[stepIndex]?.poses.at(-1);
+    if (!target) return;
+    const routeNumber = this.routeNumbers.get(route) ?? this.nextRouteNumber++;
+    this.routeNumbers.set(route, routeNumber);
+    this.stops.push({ time: frame.time, routeNumber, stepNumber: stepIndex + 1, target: { ...target } });
+    // An existing sample at the same time can include a line-crossing event.
+    if (this.frames.at(-1)?.time !== frame.time) this.capture({ ...frame, force: true });
+  }
+
   private thinSamples() {
     // Keep event snapshots and endpoints with progressively coarser sampling on long attempts.
     this.interval *= 2;
-    const eventTimes = new Set(this.events.map(event => event.time));
+    const eventTimes = new Set([...this.events, ...this.stops].map(event => event.time));
     this.frames = this.frames.filter((frame, index) =>
       index % 2 === 0 || index === this.frames.length - 1 || eventTimes.has(frame.time));
   }

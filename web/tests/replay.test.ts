@@ -2,6 +2,7 @@ import { expect, it } from 'vitest';
 import { ParkingReplay } from '../src/replay';
 import { scenarioForVehicle, scenarios } from '../src/scenarios';
 import { emptyInput, Simulation } from '../src/simulation';
+import type { RouteStep } from '../src/parking-route';
 import { referenceRoutes, runActions } from './reference-routes';
 
 it.each(Object.values(scenarios))('$title 回放从出发位置到手动确认的停车位置', scenario => {
@@ -60,4 +61,38 @@ it('插值跨过正负 180° 时走短弧，挡位在换挡时刻才切换', () 
   expect(Math.abs(sample.vehicle.heading)).toBeCloseTo(Math.PI);
   expect(sample.vehicle.gear).toBe('D');
   expect(replay.at(1)?.vehicle.gear).toBe('R');
+});
+
+it('同一段的停早与补挪保留各自的精确回放和参考位置，重算单独编号', () => {
+  const sim = new Simulation(scenarioForVehicle('parallel-right', 'suv'));
+  const replay = sim.replay;
+  const vehicle = { ...sim.vehicle, speed: 0 };
+  const stop = { ...vehicle, x: vehicle.x - 1 };
+  const route: RouteStep[] = [{ gear: 'R', wheelDegrees: 0, distance: 1, poses: [vehicle, stop] }];
+  const early = { time: .04, vehicle: { ...stop, x: stop.x + .08 }, lines: new Set<string>() };
+  replay.captureRouteStop(early, route, 0);
+  replay.captureRouteStop({ time: .08, vehicle: stop, lines: new Set() }, route, 0);
+  const revisedRoute: RouteStep[] = [{ ...route[0], poses: [stop, { ...stop, x: stop.x - .5 }], distance: .5 }];
+  replay.captureRouteStop({ time: .11, vehicle: revisedRoute[0].poses[1], lines: new Set() }, revisedRoute, 0);
+  expect(replay.routeStops.map(item => [item.routeNumber, item.stepNumber, item.time])).toEqual([[1, 1, .04], [1, 1, .08], [2, 1, .11]]);
+  expect(replay.at(.04)?.vehicle).toEqual(early.vehicle);
+  expect(replay.at(.08)?.vehicle).toEqual(stop);
+  const targetX = stop.x;
+  stop.x -= 1;
+  expect(replay.routeStops[0].target.x).toBe(targetX);
+  expect(replay.routeStops[2].target.x).toBe(targetX - .5);
+  sim.reset();
+  expect(replay.routeStops).toEqual([]);
+});
+
+it('长回放降采样后仍能精确跳到已记录的停车帧', () => {
+  const sim = new Simulation(scenarioForVehicle('parallel-right', 'suv'));
+  const replay = sim.replay;
+  const vehicle = { ...sim.vehicle, x: sim.vehicle.x - .2 };
+  const route: RouteStep[] = [{ gear: 'R', wheelDegrees: 0, distance: .2, poses: [sim.vehicle, vehicle] }];
+  replay.captureRouteStop({ time: .07, vehicle, lines: new Set() }, route, 0);
+  const lines = new Set<string>();
+  for (let time = 1; time <= 18_000; time++) replay.capture({ time, vehicle: sim.vehicle, lines, force: true });
+  expect(replay.samples.length).toBeLessThan(18_000);
+  expect(replay.samples.find(frame => frame.time === .07)?.vehicle).toEqual(vehicle);
 });

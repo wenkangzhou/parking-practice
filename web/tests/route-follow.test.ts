@@ -1,7 +1,7 @@
 import { expect, it } from 'vitest';
 import { predictVehicle } from '../src/guides';
 import type { RouteStep } from '../src/parking-route';
-import { routeFollowCue } from '../src/route-follow';
+import { routeFollowCue, routeStopOffset } from '../src/route-follow';
 import type { Vehicle } from '../src/simulation';
 import { wheelToSteering } from '../src/steering';
 
@@ -38,4 +38,15 @@ it('极短的一段在起点不会被判定到位', () => {
   const short = { ...step, distance: .06, poses: [start, { ...start, x: -.06 }] };
   expect(routeFollowCue(start, short, false).kind).toBe('distance');
   expect(routeFollowCue({ ...start, x: -.046 }, short, false).kind).toBe('reached');
+});
+
+it('复盘按计划行驶方向区分停早和越点，并单独量出横偏和角度', () => {
+  const heading = Math.PI / 2;
+  const target = { ...start, heading };
+  const offset = routeStopOffset({ ...target, x: .05, y: -.08, heading: heading + Math.PI / 60 }, target);
+  expect(offset.along).toBeCloseTo(.08);
+  expect(offset.lateral).toBeCloseTo(.05);
+  expect(offset.angle * 180 / Math.PI).toBeCloseTo(3);
+  expect(routeStopOffset({ ...target, y: .08 }, target).along).toBeCloseTo(-.08);
+  expect(routeStopOffset({ ...target, y: .08 }, { ...target, gear: 'D' }).along).toBeCloseTo(.08);
 });

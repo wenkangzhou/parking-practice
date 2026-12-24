@@ -17,6 +17,8 @@ function projection(camera: Camera, width: number, height: number) {
 export class ParkingRouteOverlay {
   private layer = document.createElementNS(svgNS, 'svg');
   private paths = document.createElementNS(svgNS, 'g');
+  private reference = document.createElementNS(svgNS, 'polygon');
+  private referencePose?: Vehicle;
   private demo = document.createElementNS(svgNS, 'g');
   private demoBody = document.createElementNS(svgNS, 'polygon');
   private demoCabin = document.createElementNS(svgNS, 'polygon');
@@ -31,9 +33,10 @@ export class ParkingRouteOverlay {
     this.paths.setAttribute('fill', 'none');
     this.paths.setAttribute('stroke-linecap', 'round');
     this.paths.setAttribute('stroke-linejoin', 'round');
+    this.reference.classList.add('replay-reference-stop', 'hidden');
     this.demo.classList.add('route-demo-car', 'hidden');
     this.demo.append(this.demoBody, this.demoCabin, this.demoNose);
-    this.layer.append(this.paths, this.demo);
+    this.layer.append(this.paths, this.demo, this.reference);
     container.append(this.layer);
   }
 
@@ -43,6 +46,8 @@ export class ParkingRouteOverlay {
   }
 
   get visible() { return this.steps.length > 0; }
+
+  setReferenceStop(vehicle?: Vehicle) { this.referencePose = vehicle; }
 
   setDemo(vehicle: Vehicle | undefined, camera: Camera, width: number, height: number) {
     this.demoPose = vehicle;
@@ -71,7 +76,8 @@ export class ParkingRouteOverlay {
   }
 
   draw(camera: Camera, width: number, height: number) {
-    if (!this.visible || !width || !height) {
+    this.reference.classList.toggle('hidden', !this.referencePose || !width || !height);
+    if ((!this.visible && !this.referencePose) || !width || !height) {
       this.paths.replaceChildren();
       this.demo.classList.add('hidden');
       return;
@@ -79,6 +85,7 @@ export class ParkingRouteOverlay {
     this.layer.setAttribute('viewBox', `0 0 ${width} ${height}`);
     const project = projection(camera, width, height);
     const points = (positions: readonly Point[]) => positions.map(p => project(p).join(',')).join(' ');
+    if (this.referencePose) this.reference.setAttribute('points', points(corners(carRect(this.referencePose))));
     const lines: string[] = [];
     const stops: string[] = [];
     let currentLine = '', currentStop = '';

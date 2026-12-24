@@ -40,19 +40,29 @@ function stopCue(message: string, driveHeld: boolean): FollowCue {
     : { kind: 'warning', message: `${message}，等车停稳。` };
 }
 
+export function routeStopOffset(vehicle: Vehicle, target: Vehicle) {
+  const dx = vehicle.x - target.x, dy = vehicle.y - target.y;
+  const c = Math.cos(target.heading), s = Math.sin(target.heading);
+  return {
+    distance: Math.hypot(dx, dy),
+    along: (dx * c + dy * s) * (target.gear === 'D' ? 1 : -1),
+    lateral: Math.abs(dy * c - dx * s),
+    angle: Math.abs(normalizeAngle(vehicle.heading - target.heading)),
+  };
+}
+
 export function routeFollowCue(vehicle: Vehicle, step: RouteStep, driveHeld: boolean): FollowCue {
   const end = step.poses.at(-1)!;
   const tolerance = Math.min(.05, step.distance / 4);
-  const dx = vehicle.x - end.x, dy = vehicle.y - end.y;
-  const stopAngle = Math.abs(normalizeAngle(vehicle.heading - end.heading));
+  const stop = routeStopOffset(vehicle, end);
   const waitingForStop = vehicle.speed !== 0 || driveHeld;
-  if (Math.hypot(dx, dy) <= tolerance && stopAngle <= headingTolerance) {
+  if (stop.distance <= tolerance && stop.angle <= headingTolerance) {
     if (!waitingForStop) return { kind: 'reached', message: '已到本段停点。' };
     return stopCue('到停点了', driveHeld);
   }
 
   const { closestDistance, remaining, headingError } = projectOntoStep(vehicle, step);
-  const beyond = (dx * Math.cos(end.heading) + dy * Math.sin(end.heading)) * (step.gear === 'D' ? 1 : -1);
+  const beyond = stop.along;
   if (remaining < .01 && beyond > tolerance) {
     return { kind: 'warning', voice: 'replan', message: waitingForStop ? '已过停点，先停稳。' : `已过停点约 ${centimeters(beyond)} cm，点「重算」。` };
   }

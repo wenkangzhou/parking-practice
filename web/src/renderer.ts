@@ -149,6 +149,7 @@ export class ParkingRenderer {
   setGuides(enabled:boolean){this.guidesEnabled=enabled;this.dirty=true;}
   setGuideDistance(distance: GuideDistance) { this.guideDistance = distance; this.dirty = true; }
   setParkingRoute(steps:readonly RouteStep[],selected:number){this.routeOverlay.setRoute(steps,selected);this.dirty=true;}
+  setReplayStop(vehicle?: Vehicle) { this.routeOverlay.setReferenceStop(vehicle); this.dirty = true; }
   setRouteDemo(vehicle?: Vehicle) {
     const camera = this.mode === 'top' ? this.top : this.outside;
     this.routeOverlay.setDemo(vehicle, camera, this.container.clientWidth, this.container.clientHeight);

@@ -10,8 +10,9 @@ import { parkingCue, parkingSuggestions } from './parking-coach';
 import { assessCurbPractice, curbClearances, CURB_PRACTICE_GOAL } from './curb-clearance';
 import type { RouteGoal, RouteRequest, RouteResult, RouteStep } from './parking-route';
 import { GUIDE_DISTANCE, GUIDE_DISTANCES, predictVehicle } from './guides';
-import { routeFollowCue, routeTurnLabel } from './route-follow';
+import { routeFollowCue, routeStopOffset, routeTurnLabel } from './route-follow';
 import { RouteFollowSpeech } from './route-follow-speech';
+import type { ReplayRouteStop } from './replay';
 
 const svg=(body:string,cls='')=>`<svg class="icon ${cls}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${body}</svg>`;
 const icons={
@@ -168,7 +169,9 @@ document.querySelector<HTMLDivElement>('#app')!.innerHTML=`
       <div class="scene-footer"><span id="footer-note">先选一个项目，开始今天的练习</span><span>慢一点，也没关系。</span></div>
     </section>
   </main>
-  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total" id="result-score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><section class="result-coaching" id="result-coaching" aria-labelledby="result-coaching-title"><h3 id="result-coaching-title">下一把怎么调整</h3><ul id="result-coaching-list"></ul></section><div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><div class="result-view-actions"><button class="inspect-button" data-action="inspect">${icons.target}查看停车现场</button><button class="inspect-button hidden" id="result-replay" data-action="replay">${icons.play}回放本次</button></div><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
+  <dialog id="result-dialog" aria-labelledby="result-title"><div id="result-card"><div class="result-heading"><span class="eyebrow" id="result-eyebrow">PARKING REVIEW</span><span id="result-mode"></span></div><h2 id="result-title">停车评估</h2><div class="score-total" id="result-score-total"><strong id="result-score">0</strong><span>/ 100</span><b id="result-grade"></b></div><p id="result-caption"></p><div id="score-items" class="score-items"></div><p id="result-position" class="result-position"></p><p id="result-rule" class="result-rule"></p><section class="result-coaching" id="result-coaching" aria-labelledby="result-coaching-title"><h3 id="result-coaching-title">下一把怎么调整</h3><ul id="result-coaching-list"></ul></section>
+    <section class="result-route-review hidden" id="result-route-review" aria-labelledby="result-route-review-title"><h3 id="result-route-review-title">逐段复盘</h3><ul class="route-stop-list" id="result-route-stops"></ul></section>
+    <div class="result-stats"><div><strong id="result-time"></strong><span>本次用时</span></div><div><strong id="result-collisions"></strong><span>碰撞次数</span></div><div><strong id="result-crossings"></strong><span>越线次数</span></div></div><div class="result-view-actions"><button class="inspect-button" data-action="inspect">${icons.target}查看停车现场</button><button class="inspect-button hidden" id="result-replay" data-action="replay">${icons.play}回放本次</button></div><button class="primary-button" data-action="reset">再练一次</button><button class="text-button" data-action="home">换个项目</button></div></dialog>
   <dialog id="help-dialog"><div class="dialog-heading"><h2>先熟悉，再出发。</h2><button class="icon-button" data-action="close-help" aria-label="关闭操作指南">${icons.close}</button></div><p>用鼠标或手指拖动方向盘，点击 D/R 换挡，按住行驶踏板移动，松开后减速。车速旁的“本段”记录从开始移动到再次停稳的距离。可以同时按住转向按钮与行驶踏板；刹车优先。</p><div class="help-grid">${[['W / ↑','按住行驶'],['A / ←','向左转向'],['D / →','向右转向'],['C','方向回正'],['空格','刹车'],['1 / 2','D / R 换挡'],['V','切换视角'],['G','辅助线开关'],['Esc','暂停 / 继续'],['T','重新练习']].map(([key,label])=>`<div><kbd>${key}</kbd><span>${label}</span></div>`).join('')}</div><div class="help-callout">快捷按钮设为从回正算起的半圈 180°、一圈 360°、打满 1.5 圈 540°，重复点击不累加；左右都可以选择。松开方向盘后保留角度，点击“回正”回到中间。请停稳后换挡。</div><p class="help-secondary">黄线显示保持当前转角时的轮迹，D 挡看前轮，R 挡看后轮。用「辅助线」旁的 0.5 m、1 m 或「最远」切换虚线车框，查看相应距离后的位置和朝向。轮迹最长 ${GUIDE_DISTANCE} 米，碰撞预判会把轮迹和车框截在障碍前。</p><div class="audio-help"><p>接近障碍 1.2 米内会发出滴滴声，越近越急。车辆停下或暂停后停止提示，可随时静音。切换车型会重新开始当前练习。</p><button class="quiet-button" data-action="audition">${icons.sound}试听提示音</button><span id="audio-message" role="status"></span></div><p class="help-secondary">倒库的库口、侧方车位靠道路的一边可以通行。碰撞会立即结束本次练习。正常停车不会自动结束，停稳后点击“停车完毕”提交；按完整入位 40、车身方向 25、停放位置 25、操作规范 10 分评估。未完整入位或方向偏差超过 5°，总分最高 59 分。页头可切换“分步引导”和“自由练习”，切换时保留当前进度。顶部可选有车 / 无车和三档道路净宽，切换这些设置后重新练习。结束后点击“查看停车现场”可检查接触点和距离，车辆与分数保持不变。</p><button class="primary-button" data-action="close-help">知道了</button></dialog>
 `;
 
@@ -191,6 +194,7 @@ let modelId:VehicleModelId=DEFAULT_VEHICLE;
 let parkingSide:ParkingSide='right';
 let nearbyCars=true;let roadWidth:RoadWidthId=DEFAULT_ROAD_WIDTH;let reviewMode:ReviewMode='off';let presentedResult:ParkingAssessment|undefined;
 let replayTime=0, replayPlaying=false;
+let replayStop: ReplayRouteStop | undefined;
 let current=scenarioForVehicle('parallel-right',modelId,nearbyCars,roadWidth);let sim=new Simulation(current,modelId);
 const proximityAudio=new ProximityAudio();
 const routeSpeech = new RouteFollowSpeech(() => {
@@ -375,6 +379,10 @@ function updateRouteFollow(vehicle: Vehicle, driveHeld: boolean) {
   text('route-detail', lastStop ? finalHint : cue.message);
   el('route-detail').dataset.follow = cue.kind;
 }
+function captureFollowStop() {
+  if (!routeFollowStart || !routeSteps || sim.vehicle.speed !== 0 || sim.phase === 'failed') return;
+  sim.replay.captureRouteStop({ time: sim.elapsed, vehicle: sim.vehicle, lines: sim.lines }, routeSteps, routeIndex);
+}
 function requestParkingRoute(goal:RouteGoal=routeGoal, retryAsParking=false){
   if(!canDrive())return;
   if(!sim.canConfirm||inputs().drive){toast('先松开踏板或刹车停稳，再查看路线');return;}
@@ -469,7 +477,16 @@ function selectParkingSide(side:ParkingSide){
 function reset(){closeResult();clearInputs();sim.reset();updateHUD();el('stage').focus({preventScroll:true});}
 function pause(){if(screen!=='practice')return;if(reviewMode==='replay'){setReplayPlaying(false);return;}clearInputs();sim.pause();updateHUD();}
 function resume(){clearInputs();sim.resume();updateHUD();el('stage').focus({preventScroll:true});}
-function gear(value:'D'|'R'){stopRouteDemo();if(!sim.setGear(value))toast('请先停车，再切换挡位');else toast(`已切换${value==='R'?'倒车':'前进'}挡，请重新按住行驶踏板`);updateHUD();}
+function gear(value: 'D' | 'R') {
+  stopRouteDemo();
+  const wasMoving = sim.vehicle.speed !== 0;
+  if (!sim.setGear(value)) toast('请先停车，再切换挡位');
+  else {
+    if (wasMoving) captureFollowStop();
+    toast(`已切换${value==='R'?'倒车':'前进'}挡，请重新按住行驶踏板`);
+  }
+  updateHUD();
+}
 function action(name:string){
   if(name==='home')home();else if(name==='reset')reset();else if(name==='pause')pause();else if(name==='resume')resume();
   else if(name==='center'){requestCenter();el('stage').focus({preventScroll:true});}
@@ -492,7 +509,13 @@ function action(name:string){
   else if(name==='replay')openReplay();
   else if(name==='toggle-replay')toggleReplay();
   else if(name==='show-result'){if(sim.result)showResult(sim.result);}
-  else if(name==='finish'){if(sim.confirmParking()){clearInputs();updateHUD();}else toast('请先停稳，再确认停车');}
+  else if(name==='finish'){
+    const wasMoving = sim.vehicle.speed !== 0;
+    if(sim.confirmParking()){
+      if(wasMoving)captureFollowStop();
+      clearInputs();updateHUD();
+    }else toast('请先停稳，再确认停车');
+  }
   else if(name==='sound'){proximityAudio.setEnabled(!proximityAudio.enabled);if(proximityAudio.enabled)void proximityAudio.unlock().then(updateAudioUI);updateAudioUI();}
   else if(name==='audition'){if(!proximityAudio.enabled){text('audio-message','请先打开提示音');return;}void proximityAudio.audition().then(()=>{updateAudioUI();text('audio-message',proximityAudio.state==='running'?'已播放两声提示音':'当前浏览器无法播放提示音');});}
   else if(name==='help'){pause();el<HTMLDialogElement>('help-dialog').showModal();}
@@ -585,7 +608,10 @@ el<HTMLSelectElement>('road-select').addEventListener('change',event=>{
 });
 function obstacleName(id:string|undefined){return current.obstacles.find(o=>o.id===id)?.kind==='car'?'邻车':'路沿或场地边界';}
 function setReviewMode(mode:ReviewMode){
-  if(reviewMode==='replay')renderer?.setReplayTrail([]);
+  if(reviewMode==='replay'){
+    renderer?.setReplayTrail([]);
+    setReplayStop();
+  }
   reviewMode=mode;
   el('workspace').dataset.review=mode==='off'?'off':'on';
   el('workspace').dataset.replay=mode==='replay'?'on':'off';
@@ -598,25 +624,77 @@ function setReplayPlaying(playing:boolean){
   replayPlaying=playing;
   el('replay-play').innerHTML=playing?`${icons.pause}暂停`:replayTime>=sim.replay.duration?`${icons.reset}重播`:`${icons.play}播放`;
 }
-function seekReplay(time:number){
+function setReplayStop(stop?: ReplayRouteStop) {
+  if (replayStop === stop) return;
+  replayStop = stop;
+  renderer?.setReplayStop(stop?.target);
+}
+function routeStopLabel(stop: ReplayRouteStop) {
+  const multipleRoutes = (sim.replay.routeStops.at(-1)?.routeNumber ?? 0) > 1;
+  return `${multipleRoutes ? `路线 ${stop.routeNumber} · ` : ''}第 ${stop.stepNumber} 段`;
+}
+function routeStopSummary(stop: ReplayRouteStop) {
+  const actual = sim.replay.at(stop.time)?.vehicle;
+  if (!actual) return '';
+  const { along, lateral, angle } = routeStopOffset(actual, stop.target);
+  const alongCm = Math.round(Math.abs(along) * 100);
+  const sideCm = Math.round(lateral * 100);
+  const offsets = [];
+  if (alongCm) offsets.push(`${along < 0 ? '停早' : '过停点'} ${alongCm} cm`);
+  if (sideCm) offsets.push(`横偏 ${sideCm} cm`);
+  if (!offsets.length) offsets.push('停点对齐');
+  offsets.push(`方向偏差 ${(angle * 180 / Math.PI).toFixed(1)}°`);
+  return offsets.join(' · ');
+}
+function renderRouteReview() {
+  const stops = sim.replay.routeStops;
+  const rows = stops.map(stop => {
+    const row = document.createElement('li');
+    const button = document.createElement('button');
+    button.type = 'button';
+    const label = document.createElement('strong');
+    label.textContent = routeStopLabel(stop);
+    const offset = document.createElement('span');
+    offset.className = 'route-stop-offset';
+    offset.textContent = routeStopSummary(stop);
+    const time = document.createElement('span');
+    time.className = 'route-stop-time';
+    time.innerHTML = `${formatReplayTime(stop.time)}${icons.right}`;
+    button.append(label, offset, time);
+    button.addEventListener('click', () => openReplay(stop));
+    row.append(button);
+    return row;
+  });
+  el('result-route-stops').replaceChildren(...rows);
+  visible('result-route-review', rows.length > 0);
+}
+function seekReplay(time:number, stop?: ReplayRouteStop){
   replayTime=Math.max(0,Math.min(time,sim.replay.duration));
+  setReplayStop(stop);
   setReplayPlaying(false);
   drawReplay();
 }
 function toggleReplay(){
   if(reviewMode!=='replay')return;
-  if(!replayPlaying&&replayTime>=sim.replay.duration)replayTime=0;
+  if(!replayPlaying){
+    setReplayStop();
+    if(replayTime>=sim.replay.duration)replayTime=0;
+  }
   setReplayPlaying(!replayPlaying);
 }
-function openReplay(){
+function openReplay(start?: ReplayRouteStop){
   if(!sim.result||sim.replay.duration<=0)return;
   clearInputs();el<HTMLDialogElement>('result-dialog').close();
   setReviewMode('replay');setView('top');renderer?.setReplayTrail(sim.replay.samples);
   const progress=el<HTMLInputElement>('replay-progress');
   progress.max=String(sim.replay.duration);
   const ticks:HTMLElement[]=[], jumps:HTMLButtonElement[]=[];
-  for(const event of sim.replay.marks){
-    const label=event.kind==='collision'?'碰撞':'越线';
+  const events = [
+    ...sim.replay.marks.map(event => ({ ...event, label: event.kind === 'collision' ? '碰撞' : '越线' })),
+    ...sim.replay.routeStops.map(stop => ({ time: stop.time, kind: 'stop', label: routeStopLabel(stop), stop })),
+  ].sort((a, b) => a.time - b.time);
+  for(const event of events){
+    const stop = 'stop' in event ? event.stop : undefined;
     const tick=document.createElement('i');
     tick.dataset.kind=event.kind;
     tick.style.left=`${100*event.time/sim.replay.duration}%`;
@@ -624,15 +702,15 @@ function openReplay(){
     const jump=document.createElement('button');
     jump.type='button';
     jump.dataset.kind=event.kind;
-    jump.textContent=`${formatReplayTime(event.time)} ${label}`;
-    jump.setAttribute('aria-label',`跳到 ${formatReplayTime(event.time)} 的${label}`);
-    jump.addEventListener('click',()=>seekReplay(event.time));
+    jump.textContent=`${formatReplayTime(event.time)} ${event.label}`;
+    jump.setAttribute('aria-label',`跳到 ${formatReplayTime(event.time)} 的${event.label}`);
+    jump.addEventListener('click',()=>seekReplay(event.time, stop));
     jumps.push(jump);
   }
   el('replay-ticks').replaceChildren(...ticks);
   el('replay-events').replaceChildren(...jumps);
   visible('replay-events',jumps.length>0);
-  seekReplay(0);
+  seekReplay(start?.time ?? 0, start);
   el('replay-play').focus({preventScroll:true});
 }
 el<HTMLInputElement>('replay-progress').addEventListener('input',event=>seekReplay((event.target as HTMLInputElement).valueAsNumber));
@@ -648,7 +726,10 @@ function drawReplay(){
   progress.setAttribute('aria-valuetext',time);
   const steering=describeSteering(vehicle.steering).split(' · ')[0];
   text('replay-vehicle',`${vehicle.gear} · ${steering} · ${(Math.abs(vehicle.speed)*3.6).toFixed(1)} km/h`);
-  const notice=collision?`${collision.part}碰撞 · 接触${obstacleName(collision.obstacleId)}`:lines.size?'车身越线':'青色线为本次行驶轨迹';
+  let notice = '青色线为本次行驶轨迹';
+  if (replayStop) notice = `${routeStopLabel(replayStop)} · ${routeStopSummary(replayStop)} · 白色虚线为参考停点`;
+  if (lines.size) notice = replayStop ? `车身越线 · ${notice}` : '车身越线';
+  if (collision) notice = `${collision.part}碰撞 · 接触${obstacleName(collision.obstacleId)}`;
   text('replay-notice',notice);
   el('replay-notice').dataset.kind=collision?'collision':lines.size?'crossing':'trail';
   renderer?.highlightObstacle(collision?.obstacleId??'');
@@ -705,6 +786,7 @@ function showResult(result:ParkingAssessment){
     return item;
   });
   el('result-coaching-list').replaceChildren(...suggestions);
+  renderRouteReview();
   el('result-dialog').dataset.kind=failed?'danger':qualified?'success':'warning';
   el<HTMLDialogElement>('result-dialog').showModal();
 }
@@ -799,7 +881,13 @@ function frame(now:number){
     renderer?.setRouteDemo(pose);
   } else if(canDrive()){
     accumulator=Math.min(accumulator+dt,STEP*5);
-    while(accumulator>=STEP){sim.step(inputs());if(Math.abs(sim.vehicle.steering)<1e-8)centerRequested=false;accumulator-=STEP;}
+    while(accumulator>=STEP){
+      const wasMoving = sim.vehicle.speed !== 0;
+      sim.step(inputs());
+      if (wasMoving && sim.vehicle.speed === 0) captureFollowStop();
+      if(Math.abs(sim.vehicle.steering)<1e-8)centerRequested=false;
+      accumulator-=STEP;
+    }
   }else accumulator=0;
   proximityAudio.update(sim.nearest.distance,screen==='practice'&&!document.hidden&&sim.phase==='running'&&(Math.abs(sim.vehicle.speed)>.02||sim.collisionVisible));
   if(reviewMode==='replay'){
